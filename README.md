@@ -932,8 +932,11 @@ and then reports a test timeout, which reads as an application that has become s
 selector that has gone stale. `actionTimeout` is 15s, matching the assertion timeout, so a stale
 selector says what it was waiting for while the reason is still obvious.
 
-Browsers download to `D:\AJAIA\Folium\.playwright-browsers`, not the system drive. The path is set
-inside the npm scripts, so it works in any shell without a machine-wide variable.
+Browsers download to `frontend/.playwright-browsers/`, and npm's cache to `frontend/.npm-cache/`
+(set in `frontend/.npmrc`) — both inside the repository, so they land on whichever drive the
+checkout is on rather than the system drive, and both are gitignored. The paths are relative and set
+in the npm scripts and `.npmrc`, so they work in any shell and on any machine without a machine-wide
+variable.
 
 Two prerequisites live in the Supabase dashboard, not the code:
 

@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -171,6 +171,50 @@ describe("DocumentEditor", () => {
     render(<DocumentEditor document={makeDocument("owner")} />);
 
     expect(screen.getByRole("status", { name: /save status/i })).toHaveTextContent(/saved/i);
+  });
+
+  it("does not announce an edit when it sets whether the editor is editable", () => {
+    // TipTap's setEditable emits `update` unless told not to, and the editor
+    // took that for an edit: every open of a document saved it (#40).
+    render(<DocumentEditor document={makeDocument("owner")} />);
+
+    expect(setEditable).toHaveBeenCalledWith(true, false);
+  });
+
+  it("saves nothing for an update that did not change the document", async () => {
+    render(<DocumentEditor document={makeDocument("owner")} />);
+    const onUpdate = editorOptions.onUpdate as (args: unknown) => void;
+    const editor = { getJSON: () => ({ type: "doc", content: [] }) };
+
+    act(() => onUpdate({ editor, transaction: { docChanged: false, getMeta: () => undefined } }));
+    await new Promise((r) => setTimeout(r, 1000));
+
+    expect(updateDocument).not.toHaveBeenCalled();
+    expect(screen.getByRole("status", { name: /save status/i })).toHaveTextContent(/saved/i);
+  });
+
+  it("saves an update that did change the document", async () => {
+    updateDocument.mockResolvedValue(makeDocument("owner"));
+    render(<DocumentEditor document={makeDocument("owner")} />);
+    const onUpdate = editorOptions.onUpdate as (args: unknown) => void;
+    const typed = { type: "doc", content: [{ type: "paragraph" }] };
+
+    act(() =>
+      onUpdate({
+        editor: { getJSON: () => typed },
+        transaction: { docChanged: true, getMeta: () => undefined },
+      }),
+    );
+
+    await waitFor(
+      () =>
+        expect(updateDocument).toHaveBeenCalledWith(
+          "doc-1",
+          expect.objectContaining({ content: typed }),
+          undefined,
+        ),
+      { timeout: 3000 },
+    );
   });
 
   it("saves a renamed title", async () => {

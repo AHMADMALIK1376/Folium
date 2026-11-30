@@ -1,5 +1,3 @@
-import { Extension } from "@tiptap/core";
-
 /** The sizes offered, in points.
  *
  * Word's ladder, which is not an arbitrary choice: the gaps widen as the
@@ -61,71 +59,14 @@ export function nextFontSize(
   return smaller.length > 0 ? smaller[smaller.length - 1] : FONT_SIZES[0];
 }
 
-declare module "@tiptap/core" {
-  interface Commands<ReturnType> {
-    fontSize: {
-      /** Set the selection's size, in points. */
-      setFontSize: (size: number) => ReturnType;
-      /** Return the selection to the document's own size. */
-      unsetFontSize: () => ReturnType;
-    };
-  }
+/** The extension itself is TipTap 3's own: same name, same `fontSize`
+ *  attribute on `textStyle`, same `font-size` style, so stored documents are
+ *  unchanged. Folium's copy predates it and, once both declared a
+ *  `setFontSize` command, their types clashed. Its command takes a CSS value,
+ *  so callers pass `${size}pt` — the exact string Folium's version stored. */
+export { FontSize } from "@tiptap/extension-text-style";
+
+/** The CSS value Folium stores for a size in points. */
+export function fontSizeValue(size: number): string {
+  return `${size}pt`;
 }
-
-/** Font size, as an attribute on TextStyle.
- *
- * TipTap ships no font-size extension, and the reason is worth knowing before
- * reaching for a third-party one: size is not a mark of its own, it is another
- * attribute on the `textStyle` mark that colour and font family already use.
- * Adding a second mark would let a span carry two conflicting sizes and would
- * need its own parse and serialise rules on both sides of the Markdown
- * converter. This adds an attribute instead, so a coloured, sized, Georgia run
- * is one mark with three attributes and the schema does not grow.
- */
-export const FontSize = Extension.create({
-  name: "fontSize",
-
-  addOptions() {
-    return { types: ["textStyle"] };
-  },
-
-  addGlobalAttributes() {
-    return [
-      {
-        types: this.options.types,
-        attributes: {
-          fontSize: {
-            default: null,
-            parseHTML: (element) => element.style.fontSize || null,
-            renderHTML: (attributes) => {
-              const size = attributes.fontSize as string | null;
-              return size ? { style: `font-size: ${size}` } : {};
-            },
-          },
-        },
-      },
-    ];
-  },
-
-  addCommands() {
-    return {
-      setFontSize:
-        (size: number) =>
-        ({ chain }) =>
-          chain()
-            .setMark("textStyle", { fontSize: `${size}pt` })
-            .run(),
-
-      unsetFontSize:
-        () =>
-        ({ chain }) =>
-          chain()
-            .setMark("textStyle", { fontSize: null })
-            // Without this a span with no attributes left is kept, which
-            // survives a save and comes back as an empty <span> around the
-            // text forever.
-            .removeEmptyTextStyle()
-            .run(),
-    };
-  },
-});

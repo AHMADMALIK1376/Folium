@@ -85,7 +85,10 @@ test("a checked box survives a reload", async ({ page }) => {
   // The state, not merely the item: `checked` is an attribute on the node, and
   // an autosave that dropped it would still show the text.
   await expect(page.getByRole("checkbox").first()).toBeChecked();
-  await expect(page.getByText("Call Ana")).toBeVisible();
+  // Exact: TipTap 3 gives each checkbox a screen-reader label that contains the
+  // item's text ("Task item checkbox for Call Ana"), so a substring match finds
+  // two elements.
+  await expect(page.getByText("Call Ana", { exact: true })).toBeVisible();
 });
 
 test("a script URL is refused by the editor", async ({ page }) => {

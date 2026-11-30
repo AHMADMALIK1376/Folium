@@ -1,7 +1,7 @@
 "use client";
 
 import Collaboration from "@tiptap/extension-collaboration";
-import CollaborationCursor from "@tiptap/extension-collaboration-cursor";
+import CollaborationCaret from "@tiptap/extension-collaboration-caret";
 import { EditorContent, useEditor, type JSONContent } from "@tiptap/react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -135,7 +135,7 @@ function DocumentEditorSurface({
       ...(collab.enabled && collab.doc
         ? [
             Collaboration.configure({ document: collab.doc }),
-            CollaborationCursor.configure({
+            CollaborationCaret.configure({
               provider: collab.provider,
               // The signed-in user, not the document's owner. Labelling every
               // caret with the owner meant that on a shared document everyone
@@ -167,6 +167,12 @@ function DocumentEditorSurface({
     // client cannot match. Required for any editor inside a Server Component
     // tree, which this always is.
     immediatelyRender: false,
+    // TipTap 3 stops re-rendering on every transaction by default. The toolbar,
+    // formatting controls and table controls read `editor.isActive(...)` while
+    // rendering, so without this Bold would stop lighting up under the caret.
+    // This keeps TipTap 2's behaviour; moving those reads to useEditorState is
+    // the optimisation, not the upgrade.
+    shouldRerenderOnTransaction: true,
     editorProps: {
       attributes: {
         // No padding of its own any more. The sheet around it carries the
@@ -230,7 +236,9 @@ function DocumentEditorSurface({
       const roomContent = editor.getJSON() as TipTapDoc;
       switch (decideOnSync(editor.isEmpty, roomContent, document.content)) {
         case "seed":
-          editor.commands.setContent(document.content as JSONContent);
+          // emitUpdate: false, as TipTap 2 did by default. Seeding is loading
+          // the document, not editing it, and must not schedule a save.
+          editor.commands.setContent(document.content as JSONContent, { emitUpdate: false });
           break;
         case "save":
           // The room is ahead of the database — everyone left before autosave
@@ -344,7 +352,10 @@ function DocumentEditorSurface({
             // *before* the restore; left alone, it would fire and undo it. The
             // restore already wrote the content, so there is nothing to save.
             discard("content");
-            editor?.commands.setContent(content as JSONContent);
+            // emitUpdate: false — TipTap 3 emits by default. The restore route
+            // already wrote this content; saving it again would be a second
+            // write and, across authors, a second version snapshot.
+            editor?.commands.setContent(content as JSONContent, { emitUpdate: false });
           }}
         />
 

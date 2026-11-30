@@ -88,10 +88,10 @@ test.describe(() => {
     // Each caret carries its own person's name. Phase 4-i labelled every cursor
     // with the document owner's, so on a shared document everyone appeared as
     // whoever created it — this is the assertion that would have caught it.
-    await expect(owner.locator(".collaboration-cursor__label").first()).toContainText(
+    await expect(owner.locator(".collaboration-carets__label").first()).toContainText(
       /e2e-collab-guest/i,
     );
-    await expect(guest.locator(".collaboration-cursor__label").first()).toContainText(
+    await expect(guest.locator(".collaboration-carets__label").first()).toContainText(
       /e2e-collab-owner/i,
     );
 

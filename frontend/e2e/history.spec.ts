@@ -156,3 +156,55 @@ test("a viewer can read the history but not restore", async ({ browser }) => {
   await ownerContext.close();
   await guestContext.close();
 });
+
+test("a restore is not undone by typing that was still waiting to be saved", async ({
+  browser,
+}) => {
+  // #40. Autosave waits 800ms after the last keystroke. A restore inside that
+  // window used to be overwritten by the waiting save, which still held the
+  // text from before the restore. Pressing Restore discards it.
+  test.slow();
+
+  const ownerContext = await browser.newContext();
+  const guestContext = await browser.newContext();
+  const owner = await ownerContext.newPage();
+  const guest = await guestContext.newPage();
+
+  const guestEmail = uniqueEmail("guest");
+  await signUp(owner, uniqueEmail("owner"));
+  await signUp(guest, guestEmail);
+
+  await owner.getByRole("button", { name: /new document/i }).click();
+  await owner.getByRole("link", { name: /untitled document/i }).click();
+  await typeInto(owner, "Original text");
+  await shareWith(owner, guestEmail, "edit");
+
+  await guest.goto("/dashboard");
+  await guest.getByRole("link", { name: /untitled document/i }).click();
+  await typeInto(guest, "Guest version");
+
+  await owner.reload();
+  await expect(owner.getByText(/guest version/i)).toBeVisible();
+
+  const body = owner.getByRole("textbox", { name: /document body/i });
+  await body.click();
+  await owner.keyboard.press("End");
+  await owner.keyboard.type(" typed late");
+
+  // Straight into history without waiting for "Saved": the change is pending.
+  await owner.getByRole("button", { name: /history/i }).click();
+  const dialog = owner.getByRole("dialog");
+  await firstVersion(dialog).click();
+  await expect(dialog.getByText(/original text/i)).toBeVisible();
+  await dialog.getByRole("button", { name: /^restore$/i }).click();
+  await expect(dialog).toBeHidden();
+
+  // Longer than the debounce, so a save that was not discarded would have fired.
+  await owner.waitForTimeout(2000);
+  await owner.reload();
+  await expect(body).toContainText(/original text/i);
+  await expect(body).not.toContainText(/typed late|guest version/i);
+
+  await ownerContext.close();
+  await guestContext.close();
+});

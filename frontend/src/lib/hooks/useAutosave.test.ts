@@ -190,4 +190,47 @@ describe("useAutosave", () => {
 
     expect(save).not.toHaveBeenCalled();
   });
+
+  it("discards a pending field without saving it", async () => {
+    // A restore writes content through its own route; a content save still in
+    // the debounce would put the pre-restore text straight back.
+    const save = vi.fn().mockResolvedValue(undefined);
+    const content = { type: "doc" as const, content: [] };
+    const { result } = renderHook(() => useAutosave({ save }));
+
+    act(() => {
+      result.current.schedule({ content });
+      result.current.discard("content");
+    });
+    await settle();
+
+    expect(save).not.toHaveBeenCalled();
+    expect(result.current.status).toBe("saved");
+  });
+
+  it("keeps the other pending fields when one is discarded", async () => {
+    const save = vi.fn().mockResolvedValue(undefined);
+    const content = { type: "doc" as const, content: [] };
+    const { result } = renderHook(() => useAutosave({ save }));
+
+    act(() => {
+      result.current.schedule({ title: "Renamed", content });
+      result.current.discard("content");
+    });
+    await settle();
+
+    expect(save).toHaveBeenCalledTimes(1);
+    expect(save).toHaveBeenCalledWith({ title: "Renamed" }, undefined);
+  });
+
+  it("discarding with nothing pending changes nothing", async () => {
+    const save = vi.fn().mockResolvedValue(undefined);
+    const { result } = renderHook(() => useAutosave({ save }));
+
+    act(() => result.current.discard("content"));
+    await settle();
+
+    expect(save).not.toHaveBeenCalled();
+    expect(result.current.status).toBe("saved");
+  });
 });

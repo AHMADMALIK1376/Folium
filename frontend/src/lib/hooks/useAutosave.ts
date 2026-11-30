@@ -101,6 +101,29 @@ export function useAutosave({
   // Fire-and-forget by necessity: the component is going away, so there is
   // nobody left to show an error to. keepalive means the request completes even
   // if a full navigation follows.
+  /** Drop pending fields without saving them.
+   *
+   * For when the server has just been told something newer by another route.
+   * A version restore is the case that needs it: the restore writes the old
+   * content directly, and a content save still waiting here would then write
+   * the pre-restore text straight back over it. Other pending fields (a title
+   * typed a moment ago) are kept and still saved. */
+  const discard = useCallback(
+    (...keys: (keyof DocumentPatch)[]) => {
+      if (pending.current === null) return;
+      const rest = { ...pending.current };
+      for (const key of keys) delete rest[key];
+      if (Object.keys(rest).length > 0) {
+        pending.current = rest;
+        return;
+      }
+      pending.current = null;
+      clearTimer();
+      setStatus("saved");
+    },
+    [clearTimer],
+  );
+
   useEffect(() => {
     return () => {
       if (pending.current !== null) {
@@ -110,5 +133,5 @@ export function useAutosave({
     };
   }, [clearTimer]);
 
-  return { status, error, schedule, flush };
+  return { status, error, schedule, flush, discard };
 }

@@ -95,7 +95,7 @@ function DocumentEditorSurface({
     },
     [document.id, router],
   );
-  const { status, error, schedule, flush } = useAutosave({ save });
+  const { status, error, schedule, flush, discard } = useAutosave({ save });
 
   // Held in state as well as saved, so the page redraws as the setting changes
   // rather than after the round trip. Seeded from the document, widened once
@@ -189,6 +189,10 @@ function DocumentEditorSurface({
       // multiplying writes by the number of people in the room and racing them
       // against each other.
       if (collab.enabled && transaction.getMeta("y-sync$")) return;
+      // Only a change to the document is an edit. TipTap also emits `update`
+      // with an empty transaction from `setEditable` and `setOptions`, and
+      // saving on one of those writes the loaded content back unprompted.
+      if (!transaction.docChanged) return;
       schedule({ content: editor.getJSON() as TipTapDoc });
     },
   },
@@ -202,7 +206,11 @@ function DocumentEditorSurface({
     // Permission cannot change without a fresh server render today, but keeping
     // these in step means a future change cannot leave an editable editor on a
     // document the backend will refuse to save.
-    editor.setEditable(editable);
+    // `false`: toggling editability is not an edit. TipTap's default emits an
+    // `update`, which the handler above used to take for one — so every open
+    // of a document saved it, and a version restored in the next 800ms was
+    // overwritten by that save.
+    editor.setEditable(editable, false);
   }, [editable, editor]);
 
   useEffect(() => {
@@ -331,6 +339,11 @@ function DocumentEditorSurface({
             // changed, at this user's explicit request. Applied as a command
             // rather than through props, so it happens exactly once and cannot
             // re-fire on an unrelated re-render.
+            //
+            // A content save still waiting in the debounce holds the text from
+            // *before* the restore; left alone, it would fire and undo it. The
+            // restore already wrote the content, so there is nothing to save.
+            discard("content");
             editor?.commands.setContent(content as JSONContent);
           }}
         />

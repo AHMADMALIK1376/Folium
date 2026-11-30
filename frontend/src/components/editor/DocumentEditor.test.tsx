@@ -344,7 +344,7 @@ describe("DocumentEditor with collaboration", () => {
 
     const names = extensionNames();
     expect(names).toContain("collaboration");
-    expect(names).toContain("collaborationCursor");
+    expect(names).toContain("collaborationCaret");
   });
 
   it("waits for the provider to sync before seeding an empty room", () => {
@@ -401,7 +401,7 @@ describe("cursor identity", () => {
     render(<DocumentEditor document={makeDocument("edit")} />);
 
     const cursor = (editorOptions.extensions as { name?: string; options?: Record<string, unknown> }[])
-      .find((extension) => extension?.name === "collaborationCursor");
+      .find((extension) => extension?.name === "collaborationCaret");
     const user = cursor?.options?.user as { name: string; color: string };
 
     expect(user.name).toBe("Guest Chen");

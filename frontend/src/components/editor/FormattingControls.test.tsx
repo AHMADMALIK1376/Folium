@@ -109,11 +109,11 @@ describe("FormattingControls", () => {
     render(<FormattingControls editor={editor} />);
 
     await userEvent.click(screen.getByRole("button", { name: "Grow font" }));
-    expect(calls.find((call) => call.name === "setFontSize")?.args[0]).toBe(18);
+    expect(calls.find((call) => call.name === "setFontSize")?.args[0]).toBe("18pt");
 
     calls.length = 0;
     await userEvent.click(screen.getByRole("button", { name: "Shrink font" }));
-    expect(calls.find((call) => call.name === "setFontSize")?.args[0]).toBe(14);
+    expect(calls.find((call) => call.name === "setFontSize")?.args[0]).toBe("14pt");
   });
 
   it("offers a size the document brought with it, so the box never lies", async () => {

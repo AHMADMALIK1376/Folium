@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
+import { getSchema } from "@tiptap/core";
 import { describe, expect, it } from "vitest";
 
 import { baseExtensions } from "@/lib/editor/extensions";
@@ -32,42 +33,23 @@ const CONTRACT = JSON.parse(
  * editor really used and leave the contract policing something nobody rendered.
  * `baseExtensions` is now the single source both read.
  *
- * Collaboration and CollaborationCursor are deliberately outside it: they add no
+ * Collaboration and CollaborationCaret are deliberately outside it: they add no
  * nodes or marks of their own, only behaviour, so they cannot affect what a
  * document can contain.
  */
-/** TipTap's own types describe `addExtensions` in terms of a live editor
- *  instance, which there is none of here — this reads the static bundle only.
- *  The shape is asserted by the tests below, which is the point of them. */
-type ExtensionLike = {
-  type: string;
-  name: string;
-  options?: unknown;
-  config?: { addExtensions?: () => ExtensionLike[] };
-};
-
+/** The schema TipTap itself builds from that array.
+ *
+ * This used to walk the extensions by hand, replacing any extension that
+ * bundles others with its members. In TipTap 3 `TaskItem` bundles a helper of
+ * its own, so the walk replaced the node with the helper and reported
+ * `taskItem` missing from an editor that plainly had it. `getSchema` is what
+ * the editor runs, and needs no editor instance to run. */
 function schemaNames() {
-  const nodes: string[] = [];
-  const marks: string[] = [];
-
-  const extensions = baseExtensions({
-    withHistory: true,
-  }) as unknown as ExtensionLike[];
-
-  for (const extension of extensions) {
-    const bundle = extension.config?.addExtensions;
-    const members =
-      typeof bundle === "function"
-        ? bundle.call({ options: extension.options ?? {}, ...extension })
-        : [extension];
-
-    for (const member of members) {
-      if (member.type === "node") nodes.push(member.name);
-      if (member.type === "mark") marks.push(member.name);
-    }
-  }
-
-  return { nodes: nodes.sort(), marks: marks.sort() };
+  const schema = getSchema(baseExtensions({ withHistory: true }));
+  return {
+    nodes: Object.keys(schema.nodes).sort(),
+    marks: Object.keys(schema.marks).sort(),
+  };
 }
 
 describe("the editor's schema contract", () => {

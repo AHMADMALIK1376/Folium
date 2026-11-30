@@ -2,7 +2,13 @@
 
 import type { Editor } from "@tiptap/react";
 
-import { DEFAULT_FONT_SIZE, FONT_SIZES, nextFontSize, parseFontSize } from "@/lib/editor/fontSize";
+import {
+  DEFAULT_FONT_SIZE,
+  FONT_SIZES,
+  fontSizeValue,
+  nextFontSize,
+  parseFontSize,
+} from "@/lib/editor/fontSize";
 
 const STEP_BUTTON =
   "flex h-7 min-w-7 shrink-0 items-center justify-center rounded-md px-1 text-neutral-600 transition-colors " +
@@ -22,7 +28,7 @@ export function FontSizeControl({ editor }: { editor: Editor }) {
     editor
       .chain()
       .focus()
-      .setFontSize(nextFontSize(current, direction))
+      .setFontSize(fontSizeValue(nextFontSize(current, direction)))
       .run();
 
   return (
@@ -36,7 +42,7 @@ export function FontSizeControl({ editor }: { editor: Editor }) {
           // nothing would be less true, not more careful.
           value={current ?? DEFAULT_FONT_SIZE}
           onChange={(event) =>
-            editor.chain().focus().setFontSize(Number(event.target.value)).run()
+            editor.chain().focus().setFontSize(fontSizeValue(Number(event.target.value))).run()
           }
           className="h-7 rounded-md border border-neutral-200 bg-white px-1.5 text-xs text-neutral-700 focus-visible:ring-2 focus-visible:ring-carmine-500 focus-visible:outline-none"
         >

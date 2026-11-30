@@ -1,19 +1,18 @@
-import Color from "@tiptap/extension-color";
-import FontFamily from "@tiptap/extension-font-family";
+import type { AnyExtension } from "@tiptap/core";
 import Highlight from "@tiptap/extension-highlight";
 import Image from "@tiptap/extension-image";
 import Link from "@tiptap/extension-link";
+import { TaskItem, TaskList } from "@tiptap/extension-list";
 import Subscript from "@tiptap/extension-subscript";
 import Superscript from "@tiptap/extension-superscript";
-import Table from "@tiptap/extension-table";
+import {
+  Table,
+  TableCell,
+  TableHeader,
+  TableRow,
+} from "@tiptap/extension-table";
 import TextAlign from "@tiptap/extension-text-align";
-import TextStyle from "@tiptap/extension-text-style";
-import TableCell from "@tiptap/extension-table-cell";
-import TableHeader from "@tiptap/extension-table-header";
-import TableRow from "@tiptap/extension-table-row";
-import TaskItem from "@tiptap/extension-task-item";
-import TaskList from "@tiptap/extension-task-list";
-import Underline from "@tiptap/extension-underline";
+import { Color, FontFamily, TextStyle } from "@tiptap/extension-text-style";
 import StarterKit from "@tiptap/starter-kit";
 
 import { BookmarkMark } from "./bookmarks";
@@ -47,11 +46,48 @@ export const ALLOWED_LINK_PROTOCOLS = ["http", "https", "mailto"] as const;
  * which brings a Yjs-aware undo manager; running both means undo either skips
  * your own edits or reverts someone else's.
  */
+/** The extension with some of its attributes removed.
+ *
+ * TipTap 3 added attributes Folium has no use for yet: `title` on links,
+ * `width` and `height` on images, `align` on table cells. Nothing in the editor
+ * sets them, but pasted HTML would, and then the Markdown export would drop
+ * them without the lossy warning knowing they exist, and stored documents
+ * would gain fields the converters were never taught. Removing them keeps the
+ * schema exactly what it was under TipTap 2. Supporting one is a feature with
+ * its own converter work, not something to inherit from an upgrade. */
+function withoutAttributes<T extends AnyExtension>(
+  extension: T,
+  names: string[],
+): T {
+  return extension.extend({
+    addAttributes() {
+      // `this` is typed per kind of extension; this generic helper only needs
+      // the parent's attributes, which every kind has.
+      const parent = (this as { parent?: () => Record<string, unknown> }).parent;
+      const attributes = { ...(parent?.() ?? {}) };
+      for (const name of names) delete attributes[name];
+      return attributes;
+    },
+  }) as T;
+}
+
 export function baseExtensions({ withHistory }: { withHistory: boolean }) {
   return [
-    withHistory ? StarterKit : StarterKit.configure({ history: false }),
-    Underline,
-    Link.configure({
+    // TipTap 3's StarterKit also carries Link, Underline, ListKeymap and
+    // TrailingNode. Underline is taken from it; Link is registered below
+    // instead, because it needs an attribute removed. ListKeymap and
+    // TrailingNode are off: TrailingNode appends an empty paragraph to any
+    // document that ends in a heading, list or table, which would rewrite
+    // stored documents just by opening them, and ListKeymap changes how
+    // Backspace behaves in a list. Neither is a change this upgrade makes.
+    StarterKit.configure({
+      undoRedo: withHistory ? {} : false,
+      listKeymap: false,
+      trailingNode: false,
+      underline: {},
+      link: false,
+    }),
+    withoutAttributes(Link, ["title"]).configure({
       // The editor does not follow links on click — a click places the caret,
       // because this is a document being written, not read.
       openOnClick: false,
@@ -80,7 +116,7 @@ export function baseExtensions({ withHistory }: { withHistory: boolean }) {
     }),
     Subscript,
     Superscript,
-    Image.configure({
+    withoutAttributes(Image, ["width", "height"]).configure({
       // Block-level only. An inline image inside a paragraph has no Markdown
       // spelling that survives a round trip cleanly, and the editor gains
       // little from it.
@@ -101,8 +137,8 @@ export function baseExtensions({ withHistory }: { withHistory: boolean }) {
       resizable: false,
     }),
     TableRow,
-    TableHeader,
-    TableCell,
+    withoutAttributes(TableHeader, ["align"]),
+    withoutAttributes(TableCell, ["align"]),
     // --- Formatting Markdown cannot carry ---
     //
     // Deliberately accepted as LOSSY on Markdown export, which is a change of

@@ -1,15 +1,13 @@
 # Deployment Guide
 
-This covers deployment for both versions. **Phase 2A of v2 is implemented** — the separated
-`frontend/` and `backend/` applications, PostgreSQL, CI, and backend-side Supabase Auth all exist and
-run. The backend verifies real Supabase JWTs, and `SUPABASE_URL` is a mandatory environment variable
-today, not a future one. The frontend is not yet wired up to Supabase Auth, so end-user sign-in through
-the browser still arrives with the frontend phases; until then, treat the frontend-facing steps in
-Part 1 as the target setup rather than something you can complete today.
+This covers deployment for both versions. **v2 is complete**: the Next.js frontend signs users in
+with Supabase Auth, the FastAPI backend verifies their JWTs, and everything in Part 1 can be set up
+today. `SUPABASE_URL` is mandatory for the backend. Live collaboration (y-sweet), attachments
+(Storage) and publishing to GitHub are optional and switch on when their settings are present.
 
 ---
 
-# Part 1 — v2 deployment (target)
+# Part 1 — v2 deployment
 
 ## Topology
 
@@ -18,7 +16,7 @@ Part 1 as the target setup rather than something you can complete today.
 | Frontend (Next.js) | Vercel | Root directory set to `frontend/` |
 | Backend (FastAPI) | Render or Fly.io | Root directory set to `backend/` |
 | Database + Auth | Supabase | PostgreSQL, Auth, and Storage in one project |
-| Real-time collab | Managed service | Chosen in Phase 4 |
+| Real-time collab | y-sweet (self-hosted or Jamsocket) | Optional; chosen in Phase 4 |
 
 Both applications live in one repository and deploy independently. Vercel and Render both support
 targeting a subdirectory, which is what makes this work.

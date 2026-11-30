@@ -10,8 +10,9 @@ the summary and the reasoning.
 
 # Part 1 — v2: the production architecture
 
-**Status: implemented through Phase 4.** Version history and live collaboration are built, including
-cursor identity, a connection indicator, and recovery when a room is ahead of the database.
+**Status: the roadmap is implemented through Phase 22** — see the phase table in the README. This
+section records the decisions that shaped it. Version history and live collaboration include cursor
+identity, a connection indicator, and recovery when a room is ahead of the database.
 
 Reconciliation runs **in the browser**, not the server, and that is a constraint rather than a
 preference: `y-sweet-sdk` pins `pycrdt` below the version that gained XML types, so reading a Yjs

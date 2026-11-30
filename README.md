@@ -869,15 +869,14 @@ DEPLOY.md               deployment guide
   deletions — each is either routine or already known to whoever did it.
 - **Find is literal and within one document.** No regex, and no find-across-documents — that is
   search, and it lives on the dashboard.
-- **No footnotes, bookmarks or cross-references.** Each needs a way to name a position in a document
-  durably, which is exactly the problem comments had to solve with quote anchors because there is no
-  such thing here.
+- **No footnotes.** Bookmarks and cross-references exist (see [Insert](#insert)); a footnote needs
+  numbering and placement at the foot of a page, and Folium has no pages to place it on.
 - **Templates have no variables or placeholders.** Something that gets filled in on use is a form
   wearing a template's clothes, and a different feature.
 - **A folder cannot be duplicated**, and a duplicate carries no comments.
-- **No page layout, margins, headers, footers or page numbers.** Folium documents are not paginated
-  — PDF export is the browser printing a continuous page, and pretending otherwise would be a lie
-  the export would then have to keep.
+- **No pagination, headers, footers or page numbers.** Page size, orientation and margins exist
+  (see [The page](#the-page)), but the editor is one continuous flow with no page boundaries, so
+  anything that depends on knowing where a page ends — including mirrored margins — is absent.
 - **A comment cannot be reattached by hand** once its passage is gone.
 
 ## Development
@@ -918,8 +917,9 @@ changes. CI does not use this — it starts its own PostgreSQL service and needs
 
 ### Clearing test data
 
-The free tier allows one project, so development currently shares a database with production. Each
-full test run leaves roughly fifty throwaway accounts behind. To remove them:
+Development and tests should point at their own Supabase project (see [Database](#database)), never
+production. Each full test run still leaves roughly fifty throwaway accounts in whichever database it
+used. To remove them:
 
 ```bash
 cd backend && .venv/Scripts/python scripts/clean_test_data.py

@@ -36,6 +36,10 @@ logger = logging.getLogger(__name__)
 GITHUB_API = "https://api.github.com"
 GITHUB_TIMEOUT_SECONDS = 10.0
 MAX_PATH_LENGTH = 240
+# The width of `publications.path`, which holds the base folder *and* the
+# user's path. Checked before GitHub is called: a commit that then failed to be
+# recorded would be a file in the repository that Folium does not know it wrote.
+MAX_STORED_PATH_LENGTH = 300
 
 
 class PublishingError(FoliumError):
@@ -296,6 +300,12 @@ async def publish_document(
     except ValueError as exc:
         raise ValidationError(str(exc)) from None
     target = full_path(relative)
+    if len(target) > MAX_STORED_PATH_LENGTH:
+        room = MAX_STORED_PATH_LENGTH - len(target) + len(relative)
+        raise ValidationError(
+            f"The path is too long once the repository folder is added "
+            f"(at most {room} characters here)."
+        )
 
     now = datetime.now(UTC)
     newest = await db.execute(

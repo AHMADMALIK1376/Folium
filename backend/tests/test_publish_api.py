@@ -491,6 +491,25 @@ async def test_the_base_path_is_prefixed_but_not_shown(client, github, alice_ema
     assert "design/tech.md" in github.files
 
 
+async def test_a_path_too_long_with_the_base_is_refused_before_github_is_touched(
+    client, github, alice_email, monkeypatch
+):
+    # The user's part may be up to 240 characters, but the stored path is the
+    # base plus that, in a 300-character column. Checked only after the commit,
+    # it would leave a file in GitHub that Folium has no record of.
+    monkeypatch.setattr(settings, "github_base_path", "b" * 100)
+    doc_id = await make_doc(client, alice_email)
+
+    response = await publish(client, alice_email, doc_id, path="a" * 220 + ".md")
+
+    assert response.status_code == 422
+    assert "too long" in response.json()["detail"]
+    assert github.commits == []
+
+    fits = await publish(client, alice_email, doc_id, path="short.md")
+    assert fits.status_code == 200
+
+
 async def test_history_lists_every_publish_newest_first(client, github, alice_email, bob_email):
     doc_id = await make_doc(client, alice_email)
     await share(client, alice_email, doc_id, bob_email, "view")

@@ -1,4 +1,16 @@
+import pytest
+
 from app.config import Settings
+
+
+@pytest.fixture(autouse=True)
+def _no_github_settings_from_the_shell(monkeypatch):
+    # `_env_file=None` skips `.env`, not the process environment. GITHUB_TOKEN in
+    # particular is exported by the gh CLI and many dev setups, so without this
+    # a test that expects publishing to be off passes or fails depending on the
+    # machine rather than the code.
+    for name in ("GITHUB_TOKEN", "GITHUB_REPO", "GITHUB_BRANCH", "GITHUB_BASE_PATH"):
+        monkeypatch.delenv(name, raising=False)
 
 
 def test_supabase_urls_are_derived_from_project_url():

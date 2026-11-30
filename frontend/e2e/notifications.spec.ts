@@ -208,7 +208,11 @@ test("a notification does not outlive the access it was made under", async ({
   await friend.goto("/dashboard");
   await expectBell(friend, /^Notifications$/);
   await bell(friend).click();
-  await expect(friend.getByText(/appear here/i)).toBeVisible();
+  // Inside the panel: the dashboard behind it has its own "…appear here" empty
+  // state, and whichever renders first used to decide whether this passed.
+  await expect(
+    friend.getByRole("menu", { name: /notifications/i }).getByText(/appear here/i),
+  ).toBeVisible();
 
   await friendContext.close();
 });

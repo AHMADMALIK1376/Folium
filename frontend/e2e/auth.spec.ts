@@ -15,7 +15,9 @@ test("the login form never reveals whether an account exists", async ({ page }) 
   await page.getByLabel(/password/i).fill("whatever123");
   await page.getByRole("button", { name: /^sign in$/i }).click();
 
-  const alert = page.getByRole("alert");
+  // Next.js mounts an empty role="alert" route announcer on every page, so the
+  // form's message is the alert that has text in it.
+  const alert = page.getByRole("alert").filter({ hasText: /\S/ });
   await expect(alert).toBeVisible();
   await expect(alert).not.toContainText(/no account|not found/i);
 });

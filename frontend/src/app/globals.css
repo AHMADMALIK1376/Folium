@@ -297,6 +297,74 @@
   margin-top: 0.35em;
 }
 
+/* Checklists. Without these they inherited the bulleted list above: a disc,
+   then the checkbox, then the text wrapped onto the next line below it (#43).
+   Each item is a row instead, checkbox then text.
+
+   The selector is the list, not the item: TipTap renders the item as
+   <li data-checked> in the editor's node view and adds data-type="taskItem"
+   only in static HTML, while the list carries data-type="taskList" in both. */
+.folium-prose ul[data-type="taskList"] {
+  list-style: none;
+  padding-left: 0.25rem;
+}
+
+.folium-prose ul[data-type="taskList"] > li {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.5rem;
+}
+
+/* One line tall, so the box sits on the first line of a wrapping item rather
+   than in the middle of the paragraph. 1lh is that height exactly; the em
+   value before it is for browsers without lh, at .folium-prose's 1.7. */
+.folium-prose ul[data-type="taskList"] > li > label {
+  flex: none;
+  display: flex;
+  align-items: center;
+  height: 1.7em;
+  height: 1lh;
+  user-select: none;
+}
+
+.folium-prose ul[data-type="taskList"] > li > label input {
+  width: 1rem;
+  height: 1rem;
+  margin: 0;
+  accent-color: var(--color-neutral-900);
+  cursor: pointer;
+}
+
+/* Read-only: TipTap reverts a viewer's click at once (and the API would refuse
+   the save), so a pointer would promise something that cannot happen. */
+.folium-prose[contenteditable="false"] ul[data-type="taskList"] > li > label input {
+  cursor: default;
+}
+
+/* The text column. `li > * + *` above spaces a list item's blocks apart; here
+   the second child is the text beside the box, not a block below it. */
+.folium-prose ul[data-type="taskList"] > li > div {
+  flex: 1;
+  min-width: 0;
+  margin-top: 0;
+}
+
+/* Done looks done. Only the item's own paragraphs: a checklist nested under a
+   ticked item keeps its own state. */
+.folium-prose ul[data-type="taskList"] > li[data-checked="true"] > div > p {
+  color: var(--color-neutral-500);
+  text-decoration: line-through;
+}
+
+@media print {
+  /* A ticked box has to print ticked; some browsers drop form colour by
+     default to save ink, which would print every item as not done. */
+  .folium-prose ul[data-type="taskList"] input {
+    print-color-adjust: exact;
+    -webkit-print-color-adjust: exact;
+  }
+}
+
 .folium-prose img {
   max-width: 100%;
   height: auto;

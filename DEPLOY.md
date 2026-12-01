@@ -30,7 +30,11 @@ Set up Supabase first — both other services need its credentials.
 
 ### 1. Supabase
 
-1. Create a project at https://supabase.com.
+1. Create a **new** project at https://supabase.com for production — not the one local
+   development and the tests use. The tests create dozens of throwaway accounts per run, and the
+   development project has email confirmation turned off so they can sign up; neither belongs next
+   to real users. The Free plan allows two active projects (paused ones do not count), so
+   development and production both fit. Use the same region as the backend host.
 2. From **Project Settings → API**, record:
    - Project URL
    - `anon` public key — safe for the browser
@@ -39,8 +43,9 @@ Set up Supabase first — both other services need its credentials.
      attachments are simply off; everything else works unchanged.
 3. From **Project Settings → Database**, record the connection string for Alembic and SQLAlchemy.
 4. Under **Authentication → Providers**, enable email/password and any OAuth providers you want.
-5. Under **Authentication → URL Configuration**, add your frontend URLs (local and production) as
-   redirect URLs.
+   Leave **Confirm email** on: only the development project turns it off, for the e2e tests.
+5. Under **Authentication → URL Configuration**, add the production frontend URL as a redirect URL.
+   Local URLs belong in the development project.
 6. For attachments, create the storage bucket once — a script rather than a migration, because CI
    runs a plain PostgreSQL with no `storage` schema:
 

@@ -9,9 +9,13 @@ share them with other people.
 > stored as TipTap JSON, sharing with permission levels, soft delete with a trash folder, file
 > import and export, version history with restore, attachments, and live collaborative editing.
 >
-> Two features are optional and configuration-gated, by design rather than by omission: **live
-> collaboration** needs a y-sweet server, and **attachments** need a Supabase Storage bucket and a
-> service-role key. Without either, the rest of the app is unchanged — without y-sweet the editor
+> **Folium is for design documents only. Do not store patient or personal health data in it.** It is
+> hosted outside the country where Curavine's patients live, which is acceptable for design work and
+> not for health data. The app says so on the sign-up page and in a banner on every page.
+>
+> Three features are optional and configuration-gated, by design rather than by omission: **live
+> collaboration** needs a y-sweet server, **attachments** need a Supabase Storage bucket and a
+> service-role key, and **publishing to GitHub** needs a token (below). Without either, the rest of the app is unchanged — without y-sweet the editor
 > falls back to single-user autosave, and two people editing at once overwrite each other, which is
 > what version history exists to rescue.
 
@@ -52,6 +56,7 @@ share them with other people.
 | [19](docs/superpowers/specs/2026-08-30-phase-19-rich-formatting-design.md) | A colour palette, font size, and justify | Done |
 | [20](docs/superpowers/specs/2026-08-30-phase-20-page-setup-design.md) | A real page: size, orientation and margins | Done |
 | [21](docs/superpowers/specs/2026-08-30-phase-21-insert-design.md) | Insert: symbols, dates, bookmarks, cross-references, contents | Done |
+| [22](docs/superpowers/specs/2026-10-29-phase-22-publish-to-github-design.md) | Publish a document to GitHub as Markdown; a features endpoint; a data notice | Done |
 
 See the [foundation design spec](docs/superpowers/specs/2026-07-25-folium-foundation-design.md) for
 the full v2 design.
@@ -259,6 +264,40 @@ header, toolbar, status indicators, dialogs, and collaboration cursors all disap
 title and the document on a white page that breaks between blocks rather than through a heading.
 
 Exporting a specific version from history is not supported; history restores in place instead.
+
+## Publish to GitHub
+
+Design documents are written here and read by the team's Claude from a private GitHub repository.
+**Publish to GitHub**, beside Export, converts the document to Markdown (the same converter as Export)
+and commits it through the GitHub Contents API.
+
+- **Who:** the owner and anyone with *edit* permission. Viewers and commenters do not see the button,
+  and the backend refuses them with 403 regardless. Anyone who can open the document sees *Last
+  published ... by ...* on it.
+- **Where:** the first publish asks for a path in the repository, pre-filled from the title
+  (`docs/tech-stack.md`). It is saved on the document, so later publishes go to the same file; change
+  it and the next publish goes to a new file.
+- **What:** a small YAML header (`folium_document_id`, `title`, `published_at`, `published_by`,
+  `folium_version_id`) followed by the Markdown. The commit message is `Publish: <title> (by <name>)`.
+  Formatting Markdown cannot carry is warned about in the dialog, as with Export.
+- **A snapshot, not a mirror:** edits after publishing reach GitHub only on the next publish.
+- **Conflicts:** Folium remembers the blob sha GitHub returned. If the file there is different on the
+  next publish -- someone edited it in GitHub, or a file you never published already sits at that
+  path -- nothing is written and the dialog offers **Cancel** or **Overwrite**.
+- **History:** every publish is recorded in a `publications` table (who, which path, which commit).
+
+Set `GITHUB_TOKEN` (a fine-grained token with *Contents: read/write* on one repository),
+`GITHUB_REPO` (`owner/name`), and optionally `GITHUB_BRANCH` and `GITHUB_BASE_PATH` in the backend
+environment -- see [DEPLOY.md](DEPLOY.md). The token never leaves the backend. Without it the button
+is hidden and the endpoint answers 503.
+
+`GET /api/v1/features` reports, as booleans only, whether collaboration, attachments and GitHub
+publishing are configured. The editor uses it to say so when live editing is off ("edits by two
+people at the same time can overwrite each other") or attachments are unavailable, instead of
+silently falling back.
+
+Publishing a whole folder at once is not built: it needs a path scheme per document and honest
+reporting of partial failure, and is better done as its own phase.
 
 ## Attachments
 
@@ -830,15 +869,14 @@ DEPLOY.md               deployment guide
   deletions — each is either routine or already known to whoever did it.
 - **Find is literal and within one document.** No regex, and no find-across-documents — that is
   search, and it lives on the dashboard.
-- **No footnotes, bookmarks or cross-references.** Each needs a way to name a position in a document
-  durably, which is exactly the problem comments had to solve with quote anchors because there is no
-  such thing here.
+- **No footnotes.** Bookmarks and cross-references exist (see [Insert](#insert)); a footnote needs
+  numbering and placement at the foot of a page, and Folium has no pages to place it on.
 - **Templates have no variables or placeholders.** Something that gets filled in on use is a form
   wearing a template's clothes, and a different feature.
 - **A folder cannot be duplicated**, and a duplicate carries no comments.
-- **No page layout, margins, headers, footers or page numbers.** Folium documents are not paginated
-  — PDF export is the browser printing a continuous page, and pretending otherwise would be a lie
-  the export would then have to keep.
+- **No pagination, headers, footers or page numbers.** Page size, orientation and margins exist
+  (see [The page](#the-page)), but the editor is one continuous flow with no page boundaries, so
+  anything that depends on knowing where a page ends — including mirrored margins — is absent.
 - **A comment cannot be reattached by hand** once its passage is gone.
 
 ## Development
@@ -879,8 +917,9 @@ changes. CI does not use this — it starts its own PostgreSQL service and needs
 
 ### Clearing test data
 
-The free tier allows one project, so development currently shares a database with production. Each
-full test run leaves roughly fifty throwaway accounts behind. To remove them:
+Development and tests should point at their own Supabase project (see [Database](#database)), never
+production. Each full test run still leaves roughly fifty throwaway accounts in whichever database it
+used. To remove them:
 
 ```bash
 cd backend && .venv/Scripts/python scripts/clean_test_data.py

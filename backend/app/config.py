@@ -82,6 +82,23 @@ class Settings(BaseSettings):
     # Optional folder inside the repo that every published path sits under.
     github_base_path: str = ""
 
+    @field_validator("database_url")
+    @classmethod
+    def _async_driver(cls, v: str) -> str:
+        """Accept the connection string exactly as Supabase hands it out.
+
+        Supabase's "Connection string" starts `postgresql://` (Heroku-style
+        hosts use `postgres://`). With no driver named, SQLAlchemy loads
+        psycopg2, which is not a dependency, so a deployment that pasted the
+        string as DEPLOY.md says would fail on its first request. Only the bare
+        prefixes are rewritten; a URL that names a driver is left as given.
+        """
+        v = v.strip()
+        for bare in ("postgresql://", "postgres://"):
+            if v.startswith(bare):
+                return "postgresql+asyncpg://" + v[len(bare):]
+        return v
+
     @field_validator("github_repo")
     @classmethod
     def _repo_shape(cls, v: str) -> str:
@@ -136,8 +153,11 @@ class Settings(BaseSettings):
 
         Blank entries are dropped so a trailing comma cannot produce an empty
         origin, which CORSMiddleware would treat as a value to match against.
+        A trailing slash is dropped too: browsers send Origin without one, so
+        a URL copied from the address bar would otherwise match nothing.
         """
-        return [o.strip() for o in self.frontend_origin.split(",") if o.strip()]
+        origins = (o.strip().rstrip("/") for o in self.frontend_origin.split(","))
+        return [o for o in origins if o]
 
     @property
     def _supabase_base(self) -> str:

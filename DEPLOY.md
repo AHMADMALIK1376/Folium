@@ -58,9 +58,16 @@ Set up Supabase first — both other services need its credentials.
 1. **New → Web Service**, connect the repository.
 2. Set **Root Directory** to `backend`.
 3. Configure:
-   - **Runtime:** Python 3.12+
-   - **Build command:** `pip install -e .`
+   - **Runtime:** Python. The version comes from `.python-version` at the repository root
+     (`3.12`, what CI tests on). Without it Render picks its own default, which for new services
+     is a newer Python than Folium is tested on.
+   - **Build command:** `pip install -e . && alembic upgrade head`
    - **Start command:** `uvicorn app.main:app --host 0.0.0.0 --port $PORT`
+
+   The migration is part of the build because Render's free instance type has neither a shell nor
+   a pre-deploy command, so there is nowhere else to run it. Migrations are idempotent: a deploy
+   with nothing new to apply does nothing. On a paid instance, move `alembic upgrade head` to
+   **Pre-Deploy Command** instead, so a failed migration cancels the deploy rather than the build.
 4. Environment variables:
 
    ```
@@ -70,10 +77,17 @@ Set up Supabase first — both other services need its credentials.
    ENVIRONMENT=production
    ```
 
+   For `DATABASE_URL`, take the **Session pooler** string (Project Settings → Database → Connect,
+   port `5432`), not the Transaction pooler (`6543`): transaction mode breaks the prepared
+   statements asyncpg uses. Paste it as Supabase gives it — the `postgresql://` prefix is turned
+   into `postgresql+asyncpg://` by the backend — and percent-encode any `@ : / #` in the password.
+   `FRONTEND_ORIGIN` is the Vercel URL exactly as the browser shows it, e.g.
+   `https://folium.vercel.app`; comma-separate several.
+
    Optional, and each blank means the feature is off rather than broken:
 
    ```
-   Y_SWEET_CONNECTION_STRING=<y-sweet connection string>   # live collaboration
+   Y_SWEET_CONNECTION_STRING=<y-sweet connection string>   # live collaboration (see below)
    SUPABASE_SERVICE_ROLE_KEY=<service_role key>            # attachments
    GITHUB_TOKEN=<fine-grained token>                       # publish to GitHub
    GITHUB_REPO=<owner/name>
@@ -102,7 +116,15 @@ Set up Supabase first — both other services need its credentials.
    Set it on the backend only. It must never appear as a `NEXT_PUBLIC_*` variable, which ships to
    the browser by definition.
 
-5. Run migrations once the service is up: `alembic upgrade head`.
+   **On live collaboration.** y-sweet is open source and can run anywhere that keeps a process up
+   and gives it a disk or an S3 bucket (`npx y-sweet serve`, as `npm run collab` does locally). The
+   hosted option this guide first had in mind, Jamsocket, has since joined Modal Labs — check that
+   its y-sweet service is still offered before relying on it. Without the variable, the editor
+   saves for one person at a time and nothing else changes.
+
+5. Migrations run in the build command above. To run them by hand instead (from your machine,
+   against the production database): `cd backend && DATABASE_URL=<session pooler string> alembic
+   upgrade head`.
 
 **Free-tier caveat:** free instances sleep after inactivity, so the first request after idle can take
 30–60 seconds. This is tolerable for REST traffic and is exactly why real-time collaboration is
@@ -119,7 +141,11 @@ handled by a separate always-on managed service rather than by this process.
    NEXT_PUBLIC_SUPABASE_URL=<project URL>
    NEXT_PUBLIC_SUPABASE_ANON_KEY=<anon key>
    NEXT_PUBLIC_API_URL=<your Render backend URL>
+   NEXT_PUBLIC_ENABLE_OAUTH=false   # "true" only once OAuth providers are set up in Supabase
    ```
+
+   `NEXT_PUBLIC_*` values are baked into the build, so changing one needs a redeploy, not just a
+   restart.
 
    Only `NEXT_PUBLIC_`-prefixed variables reach the browser. The `service_role` key must **never**
    appear here.
@@ -129,9 +155,10 @@ handled by a separate always-on managed service rather than by this process.
 
 ### 4. CORS
 
-The backend must allow the frontend origin explicitly. Configure `CORSMiddleware` in `app/main.py`
-from the `FRONTEND_ORIGIN` variable — allow credentials, and do not use a wildcard origin in
-production.
+Already handled: `app/main.py` allows exactly the origins in `FRONTEND_ORIGIN`, with credentials,
+and no wildcard. A trailing slash is ignored. If the browser console shows a CORS error after
+deploying, the Vercel URL in `FRONTEND_ORIGIN` does not match the one in the address bar — preview
+deployments get their own URLs, so add any you use.
 
 ## Verifying a v2 deployment
 
@@ -140,7 +167,7 @@ production.
 3. Log in, create a document, type, and refresh — content persists.
 4. Share it with a second account; confirm that account sees it under documents shared with them.
 5. Sign in as a third account and request the document id directly — expect **404**, not 403.
-6. Open the same document in two browsers and confirm live cursors (Phase 4 onward).
+6. With y-sweet configured, open the same document in two browsers and confirm live cursors.
 7. With GitHub configured, publish a document as its owner and confirm the commit appears in the
    repository; as a viewer, confirm there is no Publish button. `GET /api/v1/features` (signed in)
    reports which optional features the deployment has on.

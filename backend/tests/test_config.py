@@ -147,3 +147,39 @@ def test_the_github_token_is_redacted_when_settings_are_printed():
     s = Settings(_env_file=None, github_token="ghp_supersecret", github_repo="a/b")
     assert "ghp_supersecret" not in repr(s)
     assert "ghp_supersecret" not in str(s)
+
+
+@pytest.mark.parametrize(
+    "given",
+    [
+        "postgresql://postgres.ref:pw@aws-1-ap-south-1.pooler.supabase.com:5432/postgres",
+        "postgres://postgres.ref:pw@aws-1-ap-south-1.pooler.supabase.com:5432/postgres",
+        "postgresql+asyncpg://postgres.ref:pw@aws-1-ap-south-1.pooler.supabase.com:5432/postgres",
+    ],
+)
+def test_database_url_takes_the_string_supabase_hands_out(given):
+    # Supabase's "Connection string" starts postgresql://, and DEPLOY.md says
+    # to paste it. Without the +asyncpg driver SQLAlchemy reaches for psycopg2,
+    # which is not installed, and the service dies on its first request.
+    s = Settings(_env_file=None, database_url=given)
+    assert s.database_url == (
+        "postgresql+asyncpg://postgres.ref:pw@aws-1-ap-south-1.pooler.supabase.com:5432/postgres"
+    )
+
+
+def test_database_url_leaves_other_drivers_alone():
+    # Only the bare prefixes are rewritten. An explicit driver is a choice.
+    s = Settings(_env_file=None, database_url="postgresql+psycopg://u:p@h/db")
+    assert s.database_url == "postgresql+psycopg://u:p@h/db"
+
+
+def test_database_url_ignores_surrounding_whitespace():
+    s = Settings(_env_file=None, database_url="  postgresql://u:p@h/db\n")
+    assert s.database_url == "postgresql+asyncpg://u:p@h/db"
+
+
+def test_cors_origins_drop_a_trailing_slash():
+    # Browsers send Origin without one. Copying "https://x.vercel.app/" from the
+    # address bar into FRONTEND_ORIGIN used to block every request from it.
+    s = Settings(_env_file=None, frontend_origin="https://folium.vercel.app/, http://localhost:3000")
+    assert s.cors_origins == ["https://folium.vercel.app", "http://localhost:3000"]

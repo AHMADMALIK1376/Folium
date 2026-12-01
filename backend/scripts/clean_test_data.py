@@ -1,8 +1,10 @@
 """Delete test-generated accounts and their data.
 
-Local development shares a database with production (the free tier allows one
-project), so every test run leaves roughly fifty throwaway users behind. This
-removes them without touching real accounts.
+Every test run leaves roughly fifty throwaway users behind in whichever database
+the tests point at. That should be the development project, never production
+(the Free plan allows two projects; see DEPLOY.md), but this removes them
+without touching real accounts either way. Its dry run is also the quick way to
+check: "real accounts kept" counts everyone who is not a test address.
 
 It only ever deletes users whose email ends in a domain listed in
 TEST_EMAIL_DOMAINS. Those domains are reserved by RFC 2606 precisely so they

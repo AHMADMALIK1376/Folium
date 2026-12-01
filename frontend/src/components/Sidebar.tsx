@@ -27,7 +27,10 @@ export function Sidebar({ folders }: { folders: Folder[] }) {
   const filtered = pathname === "/dashboard" && searchParams.has("folder");
 
   return (
-    <nav aria-label="Sections" className="shrink-0 sm:w-44">
+    // data-print-hide: printing is PDF export, and navigation is not part of
+    // the document. The sidebar arrived after print support and was missed
+    // (#45), so every PDF carried it in a column beside a squeezed document.
+    <nav aria-label="Sections" className="shrink-0 sm:w-44" data-print-hide>
       <ul className="flex gap-1 sm:flex-col">
         {LINKS.map((link) => {
           const active =

@@ -139,3 +139,35 @@ test("a quote, a code block and struck text all survive export", async ({ page }
   // Unescaped inside the fence: a backslash there would change the code.
   expect(markdown).toContain("weight = a ** b");
 });
+
+test("printing, which is also PDF export, leaves out the app's navigation", async ({ page }) => {
+  // #45. The sidebar arrived after print support and was never marked for it,
+  // so every PDF carried "Documents, Starred, Trash, Folders" in a column
+  // beside a squeezed document.
+  await signUp(page, uniqueEmail());
+  await page.getByRole("button", { name: /new document/i }).click();
+  await page.getByRole("link", { name: /untitled document/i }).click();
+  await expect(page).toHaveURL(/\/documents\//);
+
+  const body = page.getByRole("textbox", { name: /document body/i });
+  await body.click();
+  await page.keyboard.type("Only this belongs on paper.");
+  await expect(page.getByRole("status", { name: /save status/i })).toHaveText(/^saved$/i);
+
+  const sections = page.getByRole("navigation", { name: /sections/i });
+  await expect(sections).toBeVisible();
+
+  await page.emulateMedia({ media: "print" });
+
+  await expect(sections).toBeHidden();
+  await expect(body).toContainText("Only this belongs on paper.");
+  // And the document has the width back: nothing holds a column for the
+  // sidebar. With it, the body started ~230px in; the shell's padding is 24px.
+  const box = await body.boundingBox();
+  expect(box!.x).toBeLessThan(100);
+
+  // The printed title lines up with the text beneath it.
+  const title = page.getByRole("heading", { level: 1, name: /untitled document/i });
+  const titleBox = await title.boundingBox();
+  expect(Math.abs(titleBox!.x - box!.x)).toBeLessThan(2);
+});

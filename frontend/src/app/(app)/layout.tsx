@@ -54,7 +54,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
         {/* The sidebar reads the folder filter out of the query string,
             which makes it a Suspense boundary's problem rather than the whole
             route's. */}
-        <Suspense fallback={<div className="shrink-0 sm:w-44" />}>
+        <Suspense fallback={<div className="shrink-0 sm:w-44" data-print-hide />}>
           <Sidebar folders={folders} />
         </Suspense>
         <main className="min-w-0 flex-1">{children}</main>

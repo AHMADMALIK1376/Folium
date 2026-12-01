@@ -399,8 +399,10 @@ function DocumentEditorSurface({
       )}
 
       {/* Screen shows the title in the header above; print hides that whole row,
-          so the printed page needs a heading of its own. */}
-      <h1 className="hidden px-6 pt-6 text-2xl font-semibold text-neutral-900 print:block">
+          so the printed page needs a heading of its own. No side padding: on
+          paper the body starts at the page margin, and px-6 here printed the
+          title 24px to the right of the text beneath it. */}
+      <h1 className="hidden pt-6 text-2xl font-semibold text-neutral-900 print:block">
         {title}
       </h1>
 

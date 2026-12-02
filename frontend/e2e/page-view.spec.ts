@@ -118,6 +118,8 @@ test("switching view keeps the caret where it was, and is remembered", async ({ 
   await page.keyboard.type("!");
   await expect(body(page).locator("p", { hasText: "Beta!" })).toBeVisible();
 
+  // Saved before reloading, or the reload can come back without the break.
+  await expect(page.getByRole("status", { name: /save status/i })).toHaveText(/^saved$/i);
   await page.reload();
   await expect(page.getByRole("button", { name: "Continuous" })).toHaveAttribute("aria-pressed", "true");
 

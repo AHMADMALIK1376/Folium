@@ -7,6 +7,8 @@
  * margins set here.
  */
 
+import { withHeaderFooterDefaults, type HeaderFooter } from "./headerFooter";
+
 export type PageSize = "a4" | "letter" | "legal";
 export type Orientation = "portrait" | "landscape";
 
@@ -21,6 +23,8 @@ export type PageSetup = {
   size: PageSize;
   orientation: Orientation;
   margins: Margins;
+  /** Absent until someone adds a header or footer (headerFooter.ts). */
+  header_footer?: HeaderFooter;
 };
 
 /** Page dimensions in inches, portrait.
@@ -81,6 +85,7 @@ export function withDefaults(setup: Partial<PageSetup> | null | undefined): Page
     size: setup?.size ?? DEFAULT_PAGE_SETUP.size,
     orientation: setup?.orientation ?? DEFAULT_PAGE_SETUP.orientation,
     margins: { ...DEFAULT_PAGE_SETUP.margins, ...(setup?.margins ?? {}) },
+    ...(setup?.header_footer ? { header_footer: withHeaderFooterDefaults(setup.header_footer) } : {}),
   };
 }
 

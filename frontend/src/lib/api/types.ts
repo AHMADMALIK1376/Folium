@@ -152,6 +152,30 @@ export interface PageSetupWire {
   size: "a4" | "letter" | "legal";
   orientation: "portrait" | "landscape";
   margins: { top: number; right: number; bottom: number; left: number };
+  /** Absent until someone adds one. Bounded field by field on the backend
+   *  (app/schemas/page_setup.py); lib/editor/headerFooter.ts has the shape. */
+  header_footer?: {
+    different_first: boolean;
+    different_odd_even: boolean;
+    numbering: { format: "decimal" | "lower-roman" | "upper-alpha"; start: number };
+    header: HeaderFooterSlotsWire;
+    footer: HeaderFooterSlotsWire;
+    first_header: HeaderFooterSlotsWire;
+    first_footer: HeaderFooterSlotsWire;
+    even_header: HeaderFooterSlotsWire;
+    even_footer: HeaderFooterSlotsWire;
+  };
+}
+
+export type HeaderFooterInlineWire =
+  | { type: "text"; text: string; marks?: { type: "bold" | "italic" }[] }
+  | { type: "pageNumber" }
+  | { type: "pageCount" };
+
+export interface HeaderFooterSlotsWire {
+  left: HeaderFooterInlineWire[];
+  center: HeaderFooterInlineWire[];
+  right: HeaderFooterInlineWire[];
 }
 
 /** A file attached to a document.

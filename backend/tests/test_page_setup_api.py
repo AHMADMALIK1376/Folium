@@ -250,3 +250,72 @@ async def test_a_partial_page_setup_is_filled_in(client: AsyncClient, owner_emai
         "orientation": "portrait",
         "margins": {"top": 1.0, "right": 1.0, "bottom": 1.0, "left": 1.0},
     }
+
+
+HEADER_FOOTER = {
+    "different_first": True,
+    "different_odd_even": False,
+    "numbering": {"format": "lower-roman", "start": 3},
+    "header": {
+        "left": [{"type": "text", "text": "Acme Ltd", "marks": [{"type": "bold"}]}],
+        "center": [],
+        "right": [{"type": "text", "text": "Confidential"}],
+    },
+    "footer": {
+        "left": [],
+        "center": [
+            {"type": "text", "text": "Page "},
+            {"type": "pageNumber"},
+            {"type": "text", "text": " of "},
+            {"type": "pageCount"},
+        ],
+        "right": [],
+    },
+    "first_header": {"left": [], "center": [], "right": []},
+    "first_footer": {"left": [], "center": [], "right": []},
+    "even_header": {"left": [], "center": [], "right": []},
+    "even_footer": {"left": [], "center": [], "right": []},
+}
+
+
+async def test_headers_and_footers_are_saved_with_the_page(client: AsyncClient, owner_email: str):
+    doc_id = await make_doc(client, owner_email)
+    setup = {**NORMAL, "header_footer": HEADER_FOOTER}
+
+    response = await client.patch(
+        f"/api/v1/documents/{doc_id}", json={"page_setup": setup}, headers=auth_headers(owner_email)
+    )
+
+    assert response.status_code == 200, response.text
+    again = await client.get(f"/api/v1/documents/{doc_id}", headers=auth_headers(owner_email))
+    assert again.json()["page_setup"] == setup
+
+
+@pytest.mark.parametrize(
+    "bad",
+    [
+        # Only the two fields there are.
+        {"header": {"left": [{"type": "date"}]}},
+        # Text with nothing in it is not stored.
+        {"header": {"left": [{"type": "text", "text": ""}]}},
+        # Bold and italic only.
+        {"header": {"left": [{"type": "text", "text": "x", "marks": [{"type": "underline"}]}]}},
+        # A misspelled slot would save and never show.
+        {"header": {"middle": []}},
+        {"numbering": {"format": "roman"}},
+        {"numbering": {"start": 0}},
+        {"header": {"left": [{"type": "text", "text": "x" * 501}]}},
+    ],
+)
+async def test_nonsense_headers_and_footers_are_refused(
+    client: AsyncClient, owner_email: str, bad: dict
+):
+    doc_id = await make_doc(client, owner_email)
+
+    response = await client.patch(
+        f"/api/v1/documents/{doc_id}",
+        json={"page_setup": {**NORMAL, "header_footer": bad}},
+        headers=auth_headers(owner_email),
+    )
+
+    assert response.status_code == 422

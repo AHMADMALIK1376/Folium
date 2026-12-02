@@ -6,7 +6,8 @@ import { EditorContent, useEditor, type JSONContent } from "@tiptap/react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { HistoryIcon, MessageSquareIcon, MoreHorizontalIcon, PaperclipIcon } from "lucide-react";
-import { useCallback, useEffect, useState } from "react";
+import type { Editor } from "@tiptap/react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { ApiErrorMessage } from "@/components/documents/ApiErrorMessage";
 import { Logo } from "@/components/Logo";
@@ -36,6 +37,18 @@ import {
   type PageSetup,
 } from "@/lib/editor/pageSetup";
 import { PageIndicator, switchView, useDocumentView, ViewToggle, type DocumentView } from "@/components/editor/PageView";
+import {
+  HeaderFooterBar,
+  HeaderFooterOverlay,
+  SheetEdges,
+  useHeaderFooterSync,
+  type HeaderFooterTarget,
+} from "@/components/editor/HeaderFooter";
+import {
+  headerFooterPrintCss,
+  withHeaderFooterDefaults,
+  type HeaderFooter,
+} from "@/lib/editor/headerFooter";
 import { HistoryDialog } from "@/components/editor/HistoryDialog";
 import { SaveStatus } from "@/components/editor/SaveStatus";
 import { ShortcutsDialog } from "@/components/editor/ShortcutsDialog";
@@ -64,6 +77,12 @@ function geometryOf(setup: PageSetup): PageGeometry {
     marginBottom: setup.margins.bottom * PX,
     gap: 24,
   };
+}
+
+function marginsPx(setup: PageSetup) {
+  const PX = 96;
+  const m = setup.margins;
+  return { top: m.top * PX, right: m.right * PX, bottom: m.bottom * PX, left: m.left * PX };
 }
 
 /** Whether the document itself may be changed.
@@ -155,6 +174,21 @@ function DocumentEditorSurface({
   // Page view or continuous, remembered per browser.
   const { view, setView } = useDocumentView();
 
+  // Headers and footers live in the page setup and save with it.
+  const headerFooter = useMemo(
+    () => withHeaderFooterDefaults(pageSetup.header_footer),
+    [pageSetup.header_footer],
+  );
+  const changeHeaderFooter = useCallback(
+    (next: HeaderFooter) => changePageSetup({ ...pageSetup, header_footer: next }),
+    [changePageSetup, pageSetup],
+  );
+  // The header or footer open for editing, if any, and the place in it last
+  // typed in, which the bar's Page x of y and Date insert into.
+  const [hfTarget, setHfTarget] = useState<HeaderFooterTarget | null>(null);
+  const hfSlot = useRef<Editor | null>(null);
+  const sheetArea = useRef<HTMLDivElement>(null);
+
   const editor = useEditor({
     extensions: [
       // Shared with editorSchema.test.ts, which asserts this schema matches
@@ -174,7 +208,7 @@ function DocumentEditorSurface({
       // Page view. Decorations only, so it is outside baseExtensions too: the
       // pages are drawn over the document and never stored in it. Starts with
       // the sheet as loaded; changes reach it through setPagination below.
-      Pagination.configure({ ...geometryOf(pageSetup), enabled: view === "page" }),
+      Pagination.configure({ ...geometryOf(pageSetup), enabled: view === "page", headerFooter }),
       ...(collab.enabled && collab.doc
         ? [
             Collaboration.configure({ document: collab.doc }),
@@ -259,13 +293,36 @@ function DocumentEditorSurface({
     // `update`, which the handler above used to take for one — so every open
     // of a document saved it, and a version restored in the next 800ms was
     // overwritten by that save.
-    editor.setEditable(editable, false);
-  }, [editable, editor]);
+    // Not while a header is open: the body steps back and only the header
+    // takes typing.
+    editor.setEditable(editable && !hfTarget, false);
+  }, [editable, editor, hfTarget]);
+
+  useHeaderFooterSync(editor, headerFooter);
+
+  const closeHeaderFooter = useCallback(() => {
+    setHfTarget(null);
+    hfSlot.current = null;
+    editor?.commands.focus(null, { scrollIntoView: false });
+  }, [editor]);
+
+  /** Opens a header for editing: the one double-clicked, or page one's. */
+  const openHeaderFooter = (target: HeaderFooterTarget) => {
+    if (!editable) return;
+    if (view !== "page") setView("page");
+    setHfTarget(target);
+  };
 
   // A new paper size, orientation or margins: measure the pages again.
+  // Keyed on the paper alone: a header edit also changes the page setup, and
+  // must not make every page be measured again.
+  const geometry = useMemo(
+    () => geometryOf({ size: pageSetup.size, orientation: pageSetup.orientation, margins: pageSetup.margins }),
+    [pageSetup.size, pageSetup.orientation, pageSetup.margins],
+  );
   useEffect(() => {
-    editor?.commands.setPagination({ geometry: geometryOf(pageSetup) });
-  }, [editor, pageSetup]);
+    editor?.commands.setPagination({ geometry });
+  }, [editor, geometry]);
 
   // The stored view arrives after mount; the switch arrives from the status
   // bar and the More menu. Either way the caret stays where it is on screen.
@@ -458,6 +515,11 @@ function DocumentEditorSurface({
               <MenuItem shortcut="Ctrl+F" onSelect={() => setFinding(true)}>
                 Find
               </MenuItem>
+              {editable && (
+                <MenuItem onSelect={() => openHeaderFooter({ kind: "header", page: 1 })}>
+                  Header &amp; footer
+                </MenuItem>
+              )}
               <MenuItem onSelect={() => changeView(view === "page" ? "continuous" : "page")}>
                 {view === "page" ? "Continuous view" : "Page view"}
               </MenuItem>
@@ -502,6 +564,14 @@ function DocumentEditorSurface({
           />
           {/* Contextual: appears only while the caret is in a table. */}
           <TableControls editor={editor} />
+          {hfTarget && (
+            <HeaderFooterBar
+              hf={headerFooter}
+              onChange={changeHeaderFooter}
+              onInsert={(content) => hfSlot.current?.chain().focus().insertContent(content).run()}
+              onClose={closeHeaderFooter}
+            />
+          )}
         </div>
       )}
 
@@ -560,6 +630,8 @@ function DocumentEditorSurface({
               stylesheet: they differ per document, and @page in particular cannot
               be parameterised any other way. */}
           <style>{pageSetupCss(pageSetup)}</style>
+          {/* Headers and footers on paper, as the page's own margin boxes. */}
+          <style>{headerFooterPrintCss(headerFooter)}</style>
 
           {/* Positioned relative so the slash menu can hang off the editor rather
               than the page, and rendered only for editors. */}
@@ -568,12 +640,44 @@ function DocumentEditorSurface({
                 sideways if it must: a landscape page beside an open panel is
                 wider than the space left, and capping it there would print one
                 size and show another. On a phone the sheet fits the screen. */}
-            <div className="relative flex justify-center px-6 py-6 lg:w-max lg:min-w-full print:block print:w-auto print:bg-transparent print:p-0">
+            <div
+              ref={sheetArea}
+              // A double-click on a header or footer opens it, in page view,
+              // for anyone who may edit.
+              onDoubleClick={(event) => {
+                const el = (event.target as HTMLElement).closest<HTMLElement>(".folium-hf");
+                if (!el || view !== "page") return;
+                event.preventDefault();
+                openHeaderFooter({
+                  kind: el.classList.contains("folium-hf-header") ? "header" : "footer",
+                  page: Number(el.dataset.hfPage) || 1,
+                });
+              }}
+              className="relative flex justify-center px-6 py-6 lg:w-max lg:min-w-full print:block print:w-auto print:bg-transparent print:p-0"
+            >
               <div
-                className={`folium-page bg-page shadow-page print:shadow-none${view === "page" ? " is-paginated" : ""}`}
+                className={[
+                  "folium-page relative bg-page shadow-page print:shadow-none",
+                  view === "page" ? "is-paginated" : "",
+                  editable ? "can-edit-hf" : "",
+                  hfTarget ? "is-editing-hf" : "",
+                ].join(" ")}
               >
                 <EditorContent editor={editor} />
+                {view === "page" && (
+                  <SheetEdges editor={editor} hf={headerFooter} margins={marginsPx(pageSetup)} />
+                )}
               </div>
+              {hfTarget && view === "page" && (
+                <HeaderFooterOverlay
+                  target={hfTarget}
+                  hf={headerFooter}
+                  onChange={changeHeaderFooter}
+                  onFocusSlot={(slot) => (hfSlot.current = slot)}
+                  onClose={closeHeaderFooter}
+                  container={sheetArea}
+                />
+              )}
               {editor && editable && <SlashMenu editor={editor} />}
             </div>
           </div>

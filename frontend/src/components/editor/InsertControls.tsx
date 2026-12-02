@@ -387,6 +387,16 @@ export function InsertControls({ editor }: { editor: Editor }) {
       >
         Contents
       </button>
+      <button
+        type="button"
+        aria-label="Page break"
+        title="Start a new page (Ctrl+Enter)"
+        onMouseDown={keepSelection}
+        onClick={() => editor.chain().focus().insertPageBreak().run()}
+        className={TRIGGER}
+      >
+        Page break
+      </button>
     </div>
   );
 }

@@ -164,6 +164,10 @@ test("printing, which is also PDF export, leaves out the app's navigation", asyn
   ];
   for (const part of chrome) await expect(part).toBeVisible();
 
+  // Continuous view, which prints a title above the text. Page view prints
+  // exactly the pages on screen and adds nothing (page-view.spec.ts).
+  await page.getByRole("button", { name: "Continuous" }).click();
+
   await page.emulateMedia({ media: "print" });
 
   for (const part of chrome) await expect(part).toBeHidden();

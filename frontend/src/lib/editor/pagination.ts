@@ -1,28 +1,30 @@
 /**
- * SPIKE (#53): measure-and-decorate pagination.
+ * Page view: pages drawn over a contenteditable that does not have any.
  *
  * A browser does not paginate a contenteditable, so this measures the laid-out
  * document and paints page boundaries over it: a widget decoration wherever a
  * page ends, as tall as the rest of that page plus the bottom margin, the gap
  * between sheets and the next page's top margin. Nothing is added to the
- * document, so saving, collaboration and export are untouched.
+ * document, so saving, collaboration and export are untouched. Spike #53 has
+ * the measurements behind this design (docs/spikes/53-pagination.md).
  *
  * - Breaks fall between leaf blocks (paragraphs, headings, list-item
  *   paragraphs, code blocks, tables, images). A block that does not fit moves
- *   to the next page.
- * - With `splitLines`, a paragraph is split at the first line that crosses the
- *   bottom of the page, as Word does: the widget sits inside the paragraph at
- *   the start of that line and is displayed as a block.
- * - A table, image or code block taller than a page overflows it (no row
- *   splitting in the spike).
+ *   to the next page; a heading moves with the block after it.
+ * - A paragraph is split at the first line that crosses the bottom of the
+ *   page, as Word does, with widow and orphan control: the widget sits inside
+ *   the paragraph at the start of that line and is displayed as a block.
+ * - A manual page break (pageBreak.ts) always starts a new page.
+ * - A table, image or code block taller than a page overflows it.
  *
  * Measuring: in the animation frame after the document changes, every leaf
  * block (and the lines of any paragraph that crosses a page end) is read in
  * one forced layout and converted to "natural" coordinates — where it would
- * sit with no breaks — by subtracting the heights of the widgets above it. A
- * new set of breaks is dispatched only if one moved. If the document is as
- * tall as before (most keystrokes), the measurement is skipped and a full one
- * runs when typing pauses.
+ * sit with no breaks — by subtracting the heights of the widgets above it.
+ * If the document is as tall as before (most keystrokes), the measurement is
+ * skipped; if not, it stops a page below the viewport. A full pass runs when
+ * typing pauses. When only heights changed, the widgets are resized in place
+ * rather than redrawn.
  *
  * Print: each widget collapses to nothing and forces a page break, so the PDF
  * breaks where the screen does rather than where Chrome would have chosen.
@@ -66,16 +68,57 @@ export interface PaginationStats {
 }
 
 export interface PaginationOptions extends PageGeometry {
+  /** Page view on (true) or continuous view (false) to begin with. */
+  enabled: boolean;
   splitLines: boolean;
   onLayout?: (stats: PaginationStats) => void;
 }
 
-interface PluginState {
+interface PaginationConfig {
+  enabled: boolean;
+  geometry: PageGeometry;
+}
+
+interface PluginState extends PaginationConfig {
   breaks: PageBreak[];
   decorations: DecorationSet;
 }
 
+type Meta = { breaks?: PageBreak[]; config?: Partial<PaginationConfig> };
+
 export const paginationKey = new PluginKey<PluginState>("pagination");
+
+declare module "@tiptap/core" {
+  interface Commands<ReturnType> {
+    pagination: {
+      /** Page view on or off, and the sheet it measures against. */
+      setPagination: (config: Partial<PaginationConfig>) => ReturnType;
+    };
+  }
+}
+
+/** Whether page view is on. */
+export function isPaginated(state: EditorState): boolean {
+  return paginationKey.getState(state)?.enabled ?? false;
+}
+
+/** How many pages the document runs to, or null in continuous view. */
+export function pageCount(state: EditorState): number | null {
+  const plugin = paginationKey.getState(state);
+  return plugin?.enabled ? plugin.breaks.length + 1 : null;
+}
+
+/** The page a document position is on, 1-based, or null in continuous view. */
+export function pageAt(state: EditorState, pos: number): number | null {
+  const plugin = paginationKey.getState(state);
+  if (!plugin?.enabled) return null;
+  let page = 1;
+  for (const br of plugin.breaks) {
+    if (br.pos <= pos) page = br.page;
+    else break;
+  }
+  return page;
+}
 
 function widget(br: PageBreak, geometry: PageGeometry) {
   return Decoration.widget(
@@ -95,7 +138,10 @@ function widget(br: PageBreak, geometry: PageGeometry) {
     {
       side: -1,
       ignoreSelection: true,
-      key: `pb-${br.page}-${br.pos}-${Math.round(br.height)}-${br.collapse}`,
+      // No height in the key: a widget that only changes height is resized in
+      // place (syncHeights) rather than drawn again.
+      key: `pb-${br.page}-${br.pos}-${br.inline ? "i" : "b"}-${br.collapse}`,
+      page: br.page,
     },
   );
 }
@@ -138,7 +184,7 @@ function lineBoxes(dom: HTMLElement): Line[] {
   return lines;
 }
 
-type Leaf = { pos: number; size: number; text: boolean; heading: boolean; dom: HTMLElement };
+type Leaf = { pos: number; size: number; text: boolean; heading: boolean; manual: boolean; dom: HTMLElement };
 
 /** The blocks a page break may fall between: textblocks and atoms, plus
  *  tables whole. Lists and blockquotes are descended into. */
@@ -155,6 +201,7 @@ function leaves(view: EditorView): Leaf[] {
         size: node.nodeSize,
         text: node.isTextblock && node.type.name !== "codeBlock",
         heading: node.type.name === "heading",
+        manual: node.type.name === "pageBreak",
         dom,
       });
     }
@@ -233,9 +280,9 @@ function hoist(view: EditorView, pos: number): { pos: number; collapse: number }
  *  must be right this frame. */
 export function measure(
   view: EditorView,
-  options: PaginationOptions,
+  options: PageGeometry & { splitLines: boolean },
   limit?: { y: number; previous: PageBreak[] },
-): PageBreak[] {
+): { breaks: PageBreak[]; tail: number | null } {
   const content = options.pageHeight - options.marginTop - options.marginBottom;
   const rest = options.marginBottom + options.gap + options.marginTop;
   const root = view.dom as HTMLElement;
@@ -258,6 +305,8 @@ export function measure(
   // The previous leaf, if it was a heading: a heading keeps with the block
   // after it, so a break that would strand it moves above it.
   let heading: { pos: number; top: number; before: number } | null = null;
+  // Set by a manual page break: the next block starts a new page.
+  let forced = false;
   for (const leaf of leaves(view)) {
     const rect = leaf.dom.getBoundingClientRect();
     if (limit && rect.top > limit.y && leaf.pos > (breaks.at(-1)?.pos ?? 0)) {
@@ -266,10 +315,15 @@ export function measure(
         page += 1;
         breaks.push({ ...old, page });
       }
-      return breaks;
+      return { breaks, tail: null };
     }
     const top = natural(rect.top);
     const bottom = natural(rect.bottom);
+    if (forced) {
+      // The block after a manual break starts a page, whatever room is left.
+      forced = false;
+      if (prevBottom >= pageStart) push(leaf.pos, prevBottom - pageStart, top, false, Math.max(0, top - prevBottom));
+    }
     if (bottom - pageStart > content) {
       // Split a paragraph at the lines that cross page ends; false if not
       // even two lines fit where it starts.
@@ -312,21 +366,39 @@ export function measure(
     }
     heading = leaf.heading ? { pos: leaf.pos, top, before: prevBottom } : null;
     prevBottom = Math.max(prevBottom, bottom);
+    if (leaf.manual) forced = true;
   }
-  return breaks;
+  // A manual break with nothing after it still starts a page, an empty one.
+  if (forced) push(view.state.doc.content.size, prevBottom - pageStart, prevBottom, false);
+  // How much of the last page is left, so the sheet can be drawn to its foot.
+  return { breaks, tail: Math.max(0, content - (prevBottom - pageStart)) };
 }
 
-function same(a: PageBreak[], b: PageBreak[]) {
+/** Same breaks in the same places, heights aside. */
+function samePlaces(a: PageBreak[], b: PageBreak[]) {
   return (
     a.length === b.length &&
-    a.every(
-      (x, i) =>
-        x.pos === b[i].pos &&
-        x.inline === b[i].inline &&
-        x.collapse === b[i].collapse &&
-        Math.abs(x.height - b[i].height) < 0.5,
-    )
+    a.every((x, i) => x.pos === b[i].pos && x.inline === b[i].inline && x.collapse === b[i].collapse && x.page === b[i].page)
   );
+}
+
+function sameHeights(a: PageBreak[], b: PageBreak[]) {
+  return a.every((x, i) => Math.abs(x.height - b[i].height) < 0.5);
+}
+
+/** Sizes the drawn widgets to `breaks`. Widgets keep their DOM across a height
+ *  change (their key leaves height out), so this is what makes them right. */
+function syncHeights(root: HTMLElement, breaks: PageBreak[]) {
+  const byPage = new Map(breaks.map((br) => [String(br.page), br]));
+  for (const el of root.querySelectorAll<HTMLElement>(".folium-page-break")) {
+    const br = byPage.get(el.dataset.page ?? "");
+    if (!br) continue;
+    const height = `${br.height}px`;
+    if (el.style.height !== height) {
+      el.style.height = height;
+      el.style.setProperty("--band-top", `${br.bandTop}px`);
+    }
+  }
 }
 
 export const Pagination = Extension.create<PaginationOptions>({
@@ -334,6 +406,7 @@ export const Pagination = Extension.create<PaginationOptions>({
 
   addOptions() {
     return {
+      enabled: true,
       pageHeight: 11.69 * 96,
       marginTop: 96,
       marginBottom: 96,
@@ -343,20 +416,53 @@ export const Pagination = Extension.create<PaginationOptions>({
     };
   },
 
+  addCommands() {
+    return {
+      setPagination:
+        (config) =>
+        ({ tr, dispatch }) => {
+          if (dispatch) dispatch(tr.setMeta(paginationKey, { config } satisfies Meta).setMeta("addToHistory", false));
+          return true;
+        },
+    };
+  },
+
   addProseMirrorPlugins() {
     const options = this.options;
     return [
       new Plugin<PluginState>({
         key: paginationKey,
         state: {
-          init: () => ({ breaks: [], decorations: DecorationSet.empty }),
+          init: () => ({
+            enabled: options.enabled,
+            geometry: {
+              pageHeight: options.pageHeight,
+              marginTop: options.marginTop,
+              marginBottom: options.marginBottom,
+              gap: options.gap,
+            },
+            breaks: [],
+            decorations: DecorationSet.empty,
+          }),
           apply(tr, value, _old, state) {
-            const next = tr.getMeta(paginationKey) as PageBreak[] | undefined;
-            if (next) return { breaks: next, decorations: decorate(state, next, options) };
+            const meta = tr.getMeta(paginationKey) as Meta | undefined;
+            if (meta?.config) {
+              // A new sheet or a change of view: start again from no breaks.
+              return {
+                enabled: meta.config.enabled ?? value.enabled,
+                geometry: meta.config.geometry ?? value.geometry,
+                breaks: [],
+                decorations: DecorationSet.empty,
+              };
+            }
+            if (meta?.breaks) {
+              if (!value.enabled) return value;
+              return { ...value, breaks: meta.breaks, decorations: decorate(state, meta.breaks, value.geometry) };
+            }
             if (!tr.docChanged) return value;
             // Until the next measurement, keep the old breaks where the edit moved them.
             const breaks = value.breaks.map((br) => ({ ...br, pos: tr.mapping.map(br.pos, -1) }));
-            return { breaks, decorations: value.decorations.map(tr.mapping, tr.doc) };
+            return { ...value, breaks, decorations: value.decorations.map(tr.mapping, tr.doc) };
           },
         },
         props: {
@@ -371,8 +477,11 @@ export const Pagination = Extension.create<PaginationOptions>({
           // followed by a confirming run; a few in a row means it is not
           // converging and it stops until the next edit.
           let passes = 0;
+          const plugin = () => paginationKey.getState(view.state)!;
           const run = (force: boolean) => {
             frame = 0;
+            const { enabled, geometry, breaks: current } = plugin();
+            if (!enabled) return;
             // Fast path, most keystrokes: the document is as tall as it was,
             // so no line was added or lost anywhere and the mapped breaks are
             // still right. A full pass follows once typing pauses anyway, for
@@ -384,13 +493,12 @@ export const Pagination = Extension.create<PaginationOptions>({
               return;
             }
             const started = performance.now();
-            const current = paginationKey.getState(view.state)?.breaks ?? [];
             // While typing, measure down to a page below the viewport; the
             // rest follows when typing pauses.
-            const breaks = measure(
+            const { breaks, tail } = measure(
               view,
-              options,
-              force ? undefined : { y: window.innerHeight + options.pageHeight, previous: current },
+              { ...geometry, splitLines: options.splitLines },
+              force ? undefined : { y: window.innerHeight + geometry.pageHeight, previous: current },
             );
             if (!force) {
               clearTimeout(idle);
@@ -398,15 +506,28 @@ export const Pagination = Extension.create<PaginationOptions>({
             }
             const measureMs = performance.now() - started;
             let dispatchMs = 0;
-            if (!same(breaks, current)) {
+            if (samePlaces(breaks, current)) {
+              if (!sameHeights(breaks, current)) {
+                // Only heights moved: resize the widgets where they stand.
+                current.forEach((br, i) => {
+                  br.height = breaks[i].height;
+                  br.bandTop = breaks[i].bandTop;
+                });
+                syncHeights(root, current);
+                passes += 1;
+                if (passes < 3) schedule(force);
+              } else {
+                passes = 0;
+              }
+            } else {
               const t = performance.now();
-              view.dispatch(view.state.tr.setMeta(paginationKey, breaks).setMeta("addToHistory", false));
+              view.dispatch(view.state.tr.setMeta(paginationKey, { breaks } satisfies Meta).setMeta("addToHistory", false));
+              syncHeights(root, breaks);
               dispatchMs = performance.now() - t;
               passes += 1;
               if (passes < 3) schedule(force);
-            } else {
-              passes = 0;
             }
+            if (tail != null) root.style.paddingBottom = `${tail}px`;
             lastHeight = root.getBoundingClientRect().height;
             options.onLayout?.({ pages: breaks.length + 1, measureMs, dispatchMs, breaks });
           };
@@ -419,8 +540,17 @@ export const Pagination = Extension.create<PaginationOptions>({
           // Web fonts change line wrapping when they arrive.
           void document.fonts?.ready.then(full);
           return {
-            update: (_view, prev) => {
-              if (!prev.doc.eq(view.state.doc)) {
+            update: (_view, prevState) => {
+              const before = paginationKey.getState(prevState);
+              const now = plugin();
+              if (before?.enabled !== now.enabled || before?.geometry !== now.geometry) {
+                passes = 0;
+                lastHeight = -1;
+                if (!now.enabled) root.style.paddingBottom = "";
+                else full();
+                return;
+              }
+              if (!prevState.doc.eq(view.state.doc)) {
                 passes = 0;
                 schedule();
               }
@@ -429,6 +559,7 @@ export const Pagination = Extension.create<PaginationOptions>({
               cancelAnimationFrame(frame);
               clearTimeout(idle);
               window.removeEventListener("resize", full);
+              root.style.paddingBottom = "";
             },
           };
         },

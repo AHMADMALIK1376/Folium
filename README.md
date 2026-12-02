@@ -3,6 +3,9 @@
 A collaborative document editor — create, format, and edit rich-text documents in the browser, and
 share them with other people.
 
+**Live:** https://folium-steel.vercel.app · **Product plan:** [docs/product](docs/product/) — the
+roadmap to a Word-class editor with Claude-powered AI.
+
 > **Status: the rebuild is complete. The roadmap is finished, and there is no v1 code left.**
 > Folium began as a timeboxed interview assignment and has been rebuilt as a real product: a Next.js
 > frontend and a FastAPI backend on PostgreSQL, with real authentication through Supabase, documents
@@ -1009,6 +1012,9 @@ merge, and Vercel builds a preview deployment for every PR.
 
 ## Documentation
 
+- [docs/product/](docs/product/) — product documents for the next stage: requirements, frontend
+  specification, screen flow / backend / database plan, and the development plan behind the
+  `[M1.1]`–`[M11.4]` issues
 - [ARCHITECTURE.md](ARCHITECTURE.md) — architecture decisions for both versions
 - [DEPLOY.md](DEPLOY.md) — deployment guide
 - [Foundation design spec](docs/superpowers/specs/2026-07-25-folium-foundation-design.md) — the full

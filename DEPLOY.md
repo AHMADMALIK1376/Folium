@@ -5,6 +5,27 @@ with Supabase Auth, the FastAPI backend verifies their JWTs, and everything in P
 today. `SUPABASE_URL` is mandatory for the backend. Live collaboration (y-sweet), attachments
 (Storage) and publishing to GitHub are optional and switch on when their settings are present.
 
+## Production today
+
+| Component | Where | Notes |
+|---|---|---|
+| Frontend | Vercel project `folium`, https://folium-steel.vercel.app | Root directory `frontend/`, deploys from `main` |
+| Backend | Render web service `folium-api`, https://folium-api-zp7d.onrender.com | Free plan, Singapore, Python 3.12 (`.python-version`); build runs `alembic upgrade head` |
+| Database + Auth | Supabase project `cvbenbpltsbewfagyqou` (ap-south-1) | **This is production.** Confirm email is on; Site URL is the Vercel URL |
+
+The Free plan's second project slot was not available, so the one Supabase project that used to
+be for development became production. That changes how you develop locally:
+
+> **Never point local development or the e2e tests at the production project.** The tests sign up
+> dozens of throwaway accounts per run and need email confirmation off. Until a development
+> project exists, run the backend against a local PostgreSQL and sign in through a local stand-in
+> for Supabase Auth, or create a second Supabase project for development. The choice is tracked in
+> #95. If your `backend/.env` or `frontend/.env.local` still holds the
+> `cvbenbpltsbewfagyqou` URL, it now points at production.
+
+The free Render instance sleeps when idle, so the first request after a quiet spell takes about a
+minute. Upgrade before the private beta (#94); AI responses stream and need a warm instance.
+
 ---
 
 # Part 1 — v2 deployment
@@ -31,7 +52,8 @@ Set up Supabase first — both other services need its credentials.
 ### 1. Supabase
 
 1. Create a **new** project at https://supabase.com for production — not the one local
-   development and the tests use. The tests create dozens of throwaway accounts per run, and the
+   development and the tests use. (The live deployment could not do this; see *Production today*
+   above.) The tests create dozens of throwaway accounts per run, and the
    development project has email confirmation turned off so they can sign up; neither belongs next
    to real users. The Free plan allows two active projects (paused ones do not count), so
    development and production both fit. Use the same region as the backend host.

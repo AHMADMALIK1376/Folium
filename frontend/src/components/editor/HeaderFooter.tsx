@@ -471,12 +471,15 @@ export function HeaderFooterBar({
 export function SheetEdges({
   editor,
   hf,
-  margins,
+  first,
+  last,
 }: {
   editor: Editor | null;
   hf: HeaderFooter;
-  /** The page's margins, in CSS pixels. */
-  margins: { top: number; right: number; bottom: number; left: number };
+  /** The first page's header and the last page's footer: the margin above
+   *  or below, and the text column across, in CSS pixels from the sheet. */
+  first: { margin: number; left: number; width: number };
+  last: { margin: number; left: number; width: number };
 }) {
   const pages = (editor && pageCount(editor.state)) ?? 1;
   const total = String(pages);
@@ -490,7 +493,7 @@ export function SheetEdges({
         className="folium-hf folium-hf-header folium-hf-edge"
         data-hf-variant={header}
         data-hf-page="1"
-        style={{ top: edgeOffset(margins.top), left: margins.left, right: margins.right }}
+        style={{ top: edgeOffset(first.margin), left: first.left, width: first.width, right: "auto" }}
         dangerouslySetInnerHTML={{ __html: slotsHtml(hf[header], number(1), total) }}
       />
       <div
@@ -498,7 +501,7 @@ export function SheetEdges({
         className="folium-hf folium-hf-footer folium-hf-edge"
         data-hf-variant={footer}
         data-hf-page={pages}
-        style={{ bottom: edgeOffset(margins.bottom), left: margins.left, right: margins.right }}
+        style={{ bottom: edgeOffset(last.margin), left: last.left, width: last.width, right: "auto" }}
         dangerouslySetInnerHTML={{ __html: slotsHtml(hf[footer], number(pages), total) }}
       />
     </>

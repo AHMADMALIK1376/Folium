@@ -397,6 +397,16 @@ export function InsertControls({ editor }: { editor: Editor }) {
       >
         Page break
       </button>
+      <button
+        type="button"
+        aria-label="Section break"
+        title="Start a new page in a new section, with its own paper and margins"
+        onMouseDown={keepSelection}
+        onClick={() => editor.chain().focus().insertSectionBreak().run()}
+        className={TRIGGER}
+      >
+        Section break
+      </button>
     </div>
   );
 }

@@ -4,7 +4,7 @@ import type { Editor } from "@tiptap/react";
 import { FileTextIcon, StickyNoteIcon } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 
-import { pageAt, pageCount } from "@/lib/editor/pagination";
+import { pageAt, pageCount, pagesOf } from "@/lib/editor/pagination";
 import { cn } from "@/lib/utils";
 
 /** How the document is shown: as pages, or as one continuous sheet. */
@@ -122,6 +122,42 @@ export function ViewToggle({
         {option("page", "Page", StickyNoteIcon)}
         {option("continuous", "Continuous", FileTextIcon)}
       </div>
+    </div>
+  );
+}
+
+/** The sheets of paper behind the text in page view: one white page per page,
+ *  each its own section's size, with the canvas showing between them. Drawn
+ *  from the pagination's count, not measured: page n starts where the pages
+ *  before it and their gaps end, which is exactly where the pagination puts
+ *  its text. */
+export function PaperLayer({
+  editor,
+  sheetWidth,
+  sections,
+}: {
+  editor: Editor | null;
+  sheetWidth: number | null;
+  /** Each section's page, read from the document as it is now. */
+  sections: { pageWidth: number; pageHeight: number }[];
+}) {
+  if (!editor) return null;
+  const pages = pagesOf(editor.state);
+  if (!pages) return null;
+  const gap = pages.sections[0]?.gap ?? 24;
+  let top = 0;
+  return (
+    <div aria-hidden className="folium-paper-layer">
+      {pages.pageSections.map((section, i) => {
+        const g = sections[section] ?? sections[0] ?? pages.sections[0];
+        const style: React.CSSProperties = { top, height: g.pageHeight };
+        if (sheetWidth != null && g.pageWidth != null) {
+          style.left = (sheetWidth - g.pageWidth) / 2;
+          style.width = g.pageWidth;
+        }
+        top += g.pageHeight + gap;
+        return <div key={i} className="folium-paper" style={style} />;
+      })}
     </div>
   );
 }

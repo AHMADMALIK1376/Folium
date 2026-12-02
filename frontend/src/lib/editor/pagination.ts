@@ -1,0 +1,438 @@
+/**
+ * SPIKE (#53): measure-and-decorate pagination.
+ *
+ * A browser does not paginate a contenteditable, so this measures the laid-out
+ * document and paints page boundaries over it: a widget decoration wherever a
+ * page ends, as tall as the rest of that page plus the bottom margin, the gap
+ * between sheets and the next page's top margin. Nothing is added to the
+ * document, so saving, collaboration and export are untouched.
+ *
+ * - Breaks fall between leaf blocks (paragraphs, headings, list-item
+ *   paragraphs, code blocks, tables, images). A block that does not fit moves
+ *   to the next page.
+ * - With `splitLines`, a paragraph is split at the first line that crosses the
+ *   bottom of the page, as Word does: the widget sits inside the paragraph at
+ *   the start of that line and is displayed as a block.
+ * - A table, image or code block taller than a page overflows it (no row
+ *   splitting in the spike).
+ *
+ * Measuring: in the animation frame after the document changes, every leaf
+ * block (and the lines of any paragraph that crosses a page end) is read in
+ * one forced layout and converted to "natural" coordinates — where it would
+ * sit with no breaks — by subtracting the heights of the widgets above it. A
+ * new set of breaks is dispatched only if one moved. If the document is as
+ * tall as before (most keystrokes), the measurement is skipped and a full one
+ * runs when typing pauses.
+ *
+ * Print: each widget collapses to nothing and forces a page break, so the PDF
+ * breaks where the screen does rather than where Chrome would have chosen.
+ */
+import { Extension } from "@tiptap/core";
+import { Plugin, PluginKey, type EditorState } from "@tiptap/pm/state";
+import { Decoration, DecorationSet, type EditorView } from "@tiptap/pm/view";
+
+export interface PageGeometry {
+  /** Whole sheet height, px. */
+  pageHeight: number;
+  marginTop: number;
+  marginBottom: number;
+  /** Space between sheets on screen, px. */
+  gap: number;
+}
+
+export interface PageBreak {
+  /** Document position the widget sits at. */
+  pos: number;
+  /** Widget height, px. */
+  height: number;
+  /** The page that starts after this break, 2-based. */
+  page: number;
+  /** Inside a paragraph rather than between blocks. */
+  inline: boolean;
+  /** Where the band between sheets starts inside the widget, px. */
+  bandTop: number;
+  /** Negative top margin that cancels the margin collapse the widget breaks
+   *  up, so it displaces the text by exactly its height. */
+  collapse: number;
+}
+
+export interface PaginationStats {
+  pages: number;
+  /** Milliseconds spent measuring and computing, last run. */
+  measureMs: number;
+  /** Milliseconds spent applying new breaks to the view, 0 if none moved. */
+  dispatchMs: number;
+  breaks: PageBreak[];
+}
+
+export interface PaginationOptions extends PageGeometry {
+  splitLines: boolean;
+  onLayout?: (stats: PaginationStats) => void;
+}
+
+interface PluginState {
+  breaks: PageBreak[];
+  decorations: DecorationSet;
+}
+
+export const paginationKey = new PluginKey<PluginState>("pagination");
+
+function widget(br: PageBreak, geometry: PageGeometry) {
+  return Decoration.widget(
+    br.pos,
+    () => {
+      const el = document.createElement(br.inline ? "span" : "div");
+      el.className = br.inline ? "folium-page-break folium-page-break-inline" : "folium-page-break";
+      el.contentEditable = "false";
+      el.setAttribute("aria-hidden", "true");
+      el.dataset.page = String(br.page);
+      el.style.height = `${br.height}px`;
+      if (br.collapse) el.style.setProperty("margin-top", `${-br.collapse}px`, "important");
+      el.style.setProperty("--band-top", `${br.bandTop}px`);
+      el.style.setProperty("--band-height", `${geometry.gap}px`);
+      return el;
+    },
+    {
+      side: -1,
+      ignoreSelection: true,
+      key: `pb-${br.page}-${br.pos}-${Math.round(br.height)}-${br.collapse}`,
+    },
+  );
+}
+
+function decorate(state: EditorState, breaks: PageBreak[], geometry: PageGeometry) {
+  return DecorationSet.create(state.doc, breaks.map((br) => widget(br, geometry)));
+}
+
+/** Glyph box of a line (viewport) and the leading above and below it. */
+type Line = { top: number; bottom: number; clientTop: number; half: number };
+
+/** Line boxes of a textblock.
+ *  Text rects cover the glyphs' inline boxes, which are shorter than the line
+ *  box; `half` is half the leading, for the caller to add on each side. */
+function lineBoxes(dom: HTMLElement): Line[] {
+  // Text only: the range over the whole element would also return the box of
+  // an inline page-break widget inside it, as if it were a very tall line.
+  const rects: DOMRect[] = [];
+  const range = document.createRange();
+  const walker = document.createTreeWalker(dom, NodeFilter.SHOW_TEXT);
+  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+    if ((node.parentElement as HTMLElement | null)?.closest(".folium-page-break")) continue;
+    range.selectNodeContents(node);
+    for (const r of range.getClientRects()) if (r.width > 0 && r.height > 0) rects.push(r);
+  }
+  rects.sort((a, b) => a.top - b.top);
+  const lineHeight = parseFloat(getComputedStyle(dom).lineHeight);
+  const lines: Line[] = [];
+  for (const r of rects) {
+    const last = lines[lines.length - 1];
+    if (last && r.top < last.bottom - 2) {
+      last.bottom = Math.max(last.bottom, r.bottom);
+      continue;
+    }
+    lines.push({ top: r.top, bottom: r.bottom, clientTop: r.top, half: 0 });
+  }
+  if (Number.isFinite(lineHeight)) {
+    for (const line of lines) line.half = Math.max(0, (lineHeight - (line.bottom - line.top)) / 2);
+  }
+  return lines;
+}
+
+type Leaf = { pos: number; size: number; text: boolean; heading: boolean; dom: HTMLElement };
+
+/** The blocks a page break may fall between: textblocks and atoms, plus
+ *  tables whole. Lists and blockquotes are descended into. */
+function leaves(view: EditorView): Leaf[] {
+  const out: Leaf[] = [];
+  view.state.doc.descendants((node, pos) => {
+    if (!node.isBlock) return false;
+    const whole = node.isTextblock || node.isAtom || node.type.name === "table" || node.type.name === "codeBlock";
+    if (!whole) return true;
+    const dom = view.nodeDOM(pos);
+    if (dom instanceof HTMLElement) {
+      out.push({
+        pos,
+        size: node.nodeSize,
+        text: node.isTextblock && node.type.name !== "codeBlock",
+        heading: node.type.name === "heading",
+        dom,
+      });
+    }
+    return false;
+  });
+  return out;
+}
+
+/** Document position at the start of the line whose box starts at clientTop.
+ *  A binary search over the characters' rects rather than posAtCoords, which
+ *  hit-tests and so only works for points inside the viewport. */
+function lineStart(view: EditorView, dom: HTMLElement, clientTop: number): number | null {
+  const walker = document.createTreeWalker(dom, NodeFilter.SHOW_TEXT);
+  const range = document.createRange();
+  const topOf = (node: Text, offset: number) => {
+    range.setStart(node, offset);
+    range.setEnd(node, offset + 1);
+    const rects = range.getClientRects();
+    return rects.length ? rects[rects.length - 1].top : -Infinity;
+  };
+  for (let node = walker.nextNode() as Text | null; node; node = walker.nextNode() as Text | null) {
+    const length = node.data.length;
+    if (!length || topOf(node, length - 1) < clientTop - 1) continue;
+    let lo = 0;
+    let hi = length - 1;
+    while (lo < hi) {
+      const mid = (lo + hi) >> 1;
+      if (topOf(node, mid) >= clientTop - 1) hi = mid;
+      else lo = mid + 1;
+    }
+    return view.posAtDOM(node, lo);
+  }
+  return null;
+}
+
+/** Converts a viewport y to natural coordinates: where it would be with no
+ *  page breaks. Every widget wholly above the point pushed it down by its
+ *  height, and nothing else did — block breaks keep the next block's top
+ *  margin (the widget is shortened by it instead of the margin being dropped),
+ *  so the shift is exactly the sum of the heights. */
+function naturaliser(root: HTMLElement) {
+  const origin = root.getBoundingClientRect().top;
+  const widgets = [...root.querySelectorAll<HTMLElement>(".folium-page-break")].map((el) => {
+    const r = el.getBoundingClientRect();
+    return { bottom: r.bottom, height: r.height };
+  });
+  return (y: number) => {
+    let shift = 0;
+    for (const w of widgets) {
+      if (w.bottom <= y + 0.5) shift += w.height;
+      else break;
+    }
+    return y - origin - shift;
+  };
+}
+
+/** A block break goes before the outermost node that the leaf starts — before
+ *  a list rather than inside its first item, so a bullet never sits on the
+ *  page above its text, and never as a first child, which would change which
+ *  CSS margins apply. Returns the position and the margin collapse there. */
+function hoist(view: EditorView, pos: number): { pos: number; collapse: number } {
+  const $pos = view.state.doc.resolve(pos);
+  let depth = $pos.depth;
+  while (depth > 0 && $pos.index(depth) === 0) depth -= 1;
+  const at = depth === $pos.depth ? pos : $pos.before(depth + 1);
+  const $at = view.state.doc.resolve(at);
+  const before = $at.nodeBefore ? view.nodeDOM(at - $at.nodeBefore.nodeSize) : null;
+  const after = view.nodeDOM(at);
+  const mb = before instanceof HTMLElement ? parseFloat(getComputedStyle(before).marginBottom) || 0 : 0;
+  const mt = after instanceof HTMLElement ? parseFloat(getComputedStyle(after).marginTop) || 0 : 0;
+  return { pos: at, collapse: mb > 0 && mt > 0 ? Math.min(mb, mt) : 0 };
+}
+
+/** `limit`: stop measuring below this viewport y and keep the old breaks
+ *  from there on (renumbered); used while typing, when only what is on screen
+ *  must be right this frame. */
+export function measure(
+  view: EditorView,
+  options: PaginationOptions,
+  limit?: { y: number; previous: PageBreak[] },
+): PageBreak[] {
+  const content = options.pageHeight - options.marginTop - options.marginBottom;
+  const rest = options.marginBottom + options.gap + options.marginTop;
+  const root = view.dom as HTMLElement;
+  const natural = naturaliser(root);
+  const breaks: PageBreak[] = [];
+  let pageStart = 0; // natural y where the current page's content begins
+  let page = 1;
+  // `used`: how far down the page the content runs before the break.
+  // `lead`: space between the break and the next content (a block's top
+  // margin), which stays visible at the top of the new page.
+  const push = (pos: number, used: number, nextStart: number, inline: boolean, lead = 0) => {
+    page += 1;
+    const height = Math.max(0, content - used) + rest - lead;
+    const where = inline ? { pos, collapse: 0 } : hoist(view, pos);
+    breaks.push({ ...where, inline, page, height, bandTop: height - options.marginTop - options.gap + lead });
+    pageStart = nextStart - lead;
+  };
+
+  let prevBottom = 0;
+  // The previous leaf, if it was a heading: a heading keeps with the block
+  // after it, so a break that would strand it moves above it.
+  let heading: { pos: number; top: number; before: number } | null = null;
+  for (const leaf of leaves(view)) {
+    const rect = leaf.dom.getBoundingClientRect();
+    if (limit && rect.top > limit.y && leaf.pos > (breaks.at(-1)?.pos ?? 0)) {
+      for (const old of limit.previous) {
+        if (old.pos < leaf.pos) continue;
+        page += 1;
+        breaks.push({ ...old, page });
+      }
+      return breaks;
+    }
+    const top = natural(rect.top);
+    const bottom = natural(rect.bottom);
+    if (bottom - pageStart > content) {
+      // Split a paragraph at the lines that cross page ends; false if not
+      // even two lines fit where it starts.
+      const split = () => {
+        if (!options.splitLines || !leaf.text) return false;
+        // Naturalise the glyph box, then add the leading: the leading's top
+        // edge touches a widget above it, and rounding could put it on the
+        // wrong side of one.
+        const lines = lineBoxes(leaf.dom).map((l) => ({
+          ...l,
+          top: natural(l.top) - l.half,
+          bottom: natural(l.bottom) + l.half,
+        }));
+        let any = false;
+        for (let i = 0; i < lines.length; i++) {
+          if (lines[i].bottom - pageStart <= content) continue;
+          // Widow and orphan control, two lines each, as Word and CSS default
+          // to: never leave one line behind, never carry one line over.
+          let at = i;
+          if (at === lines.length - 1 && at >= 2) at -= 1;
+          if (at < 2) return any; // too little fits: the caller moves the block
+          const pos = lineStart(view, leaf.dom, lines[at].clientTop);
+          if (pos == null || pos <= leaf.pos + 1 || pos >= leaf.pos + leaf.size - 1) return any;
+          push(pos, lines[at].top - pageStart, lines[at].top, true);
+          any = true;
+          i = at;
+        }
+        return any;
+      };
+      if (!split()) {
+        if (heading && heading.top > pageStart && heading.before > pageStart) {
+          push(heading.pos, heading.before - pageStart, heading.top, false, Math.max(0, heading.top - heading.before));
+        } else if (top > pageStart && prevBottom > pageStart) {
+          // The block keeps its top margin at the top of the new page.
+          push(leaf.pos, prevBottom - pageStart, top, false, Math.max(0, top - prevBottom));
+        }
+        // Taller than a page by itself: split it again from its new page.
+        if (bottom - pageStart > content) split();
+      }
+    }
+    heading = leaf.heading ? { pos: leaf.pos, top, before: prevBottom } : null;
+    prevBottom = Math.max(prevBottom, bottom);
+  }
+  return breaks;
+}
+
+function same(a: PageBreak[], b: PageBreak[]) {
+  return (
+    a.length === b.length &&
+    a.every(
+      (x, i) =>
+        x.pos === b[i].pos &&
+        x.inline === b[i].inline &&
+        x.collapse === b[i].collapse &&
+        Math.abs(x.height - b[i].height) < 0.5,
+    )
+  );
+}
+
+export const Pagination = Extension.create<PaginationOptions>({
+  name: "pagination",
+
+  addOptions() {
+    return {
+      pageHeight: 11.69 * 96,
+      marginTop: 96,
+      marginBottom: 96,
+      gap: 24,
+      splitLines: true,
+      onLayout: undefined,
+    };
+  },
+
+  addProseMirrorPlugins() {
+    const options = this.options;
+    return [
+      new Plugin<PluginState>({
+        key: paginationKey,
+        state: {
+          init: () => ({ breaks: [], decorations: DecorationSet.empty }),
+          apply(tr, value, _old, state) {
+            const next = tr.getMeta(paginationKey) as PageBreak[] | undefined;
+            if (next) return { breaks: next, decorations: decorate(state, next, options) };
+            if (!tr.docChanged) return value;
+            // Until the next measurement, keep the old breaks where the edit moved them.
+            const breaks = value.breaks.map((br) => ({ ...br, pos: tr.mapping.map(br.pos, -1) }));
+            return { breaks, decorations: value.decorations.map(tr.mapping, tr.doc) };
+          },
+        },
+        props: {
+          decorations: (state) => paginationKey.getState(state)?.decorations,
+        },
+        view: (view) => {
+          const root = view.dom as HTMLElement;
+          let frame = 0;
+          let idle = 0;
+          let lastHeight = -1;
+          // Applying new breaks moves text, so a run that changed anything is
+          // followed by a confirming run; a few in a row means it is not
+          // converging and it stops until the next edit.
+          let passes = 0;
+          const run = (force: boolean) => {
+            frame = 0;
+            // Fast path, most keystrokes: the document is as tall as it was,
+            // so no line was added or lost anywhere and the mapped breaks are
+            // still right. A full pass follows once typing pauses anyway, for
+            // the rare edit that changes layout without changing height.
+            const height = root.getBoundingClientRect().height;
+            if (!force && height === lastHeight) {
+              clearTimeout(idle);
+              idle = window.setTimeout(() => run(true), 300);
+              return;
+            }
+            const started = performance.now();
+            const current = paginationKey.getState(view.state)?.breaks ?? [];
+            // While typing, measure down to a page below the viewport; the
+            // rest follows when typing pauses.
+            const breaks = measure(
+              view,
+              options,
+              force ? undefined : { y: window.innerHeight + options.pageHeight, previous: current },
+            );
+            if (!force) {
+              clearTimeout(idle);
+              idle = window.setTimeout(() => run(true), 300);
+            }
+            const measureMs = performance.now() - started;
+            let dispatchMs = 0;
+            if (!same(breaks, current)) {
+              const t = performance.now();
+              view.dispatch(view.state.tr.setMeta(paginationKey, breaks).setMeta("addToHistory", false));
+              dispatchMs = performance.now() - t;
+              passes += 1;
+              if (passes < 3) schedule(force);
+            } else {
+              passes = 0;
+            }
+            lastHeight = root.getBoundingClientRect().height;
+            options.onLayout?.({ pages: breaks.length + 1, measureMs, dispatchMs, breaks });
+          };
+          const schedule = (force = false) => {
+            if (!frame) frame = requestAnimationFrame(() => run(force));
+          };
+          const full = () => schedule(true);
+          schedule(true);
+          window.addEventListener("resize", full);
+          // Web fonts change line wrapping when they arrive.
+          void document.fonts?.ready.then(full);
+          return {
+            update: (_view, prev) => {
+              if (!prev.doc.eq(view.state.doc)) {
+                passes = 0;
+                schedule();
+              }
+            },
+            destroy: () => {
+              cancelAnimationFrame(frame);
+              clearTimeout(idle);
+              window.removeEventListener("resize", full);
+            },
+          };
+        },
+      }),
+    ];
+  },
+});

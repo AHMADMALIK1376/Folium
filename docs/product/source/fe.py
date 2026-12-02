@@ -24,7 +24,7 @@ B.append(kv([("Purpose", "Single source of truth for how Folium looks and behave
 B.append("<h2>1 Executive summary</h2>")
 B.append("<p>Folium's interface has one job: get out of the way of the page while making every Word-class power one keystroke away. "
          "This specification replaces the rebuild's default shadcn look with a Folium design system: paper-on-canvas layout, a single "
-         "carmine-red accent taken from the Folium logo, the logo's mint reserved for AI, and a small set of components that every screen shares.</p>")
+         "carmine-red accent taken from the Folium logo, a mint reserved for AI, and a small set of components that every screen shares.</p>")
 B.append("<h3>1.1 Design philosophy</h3>")
 B.append(table(["Principle", "What it means for the UI"], [
     ["Page first", "The page sits centred on a soft canvas; chrome is quiet grey; colour is spent on the content and the next action."],
@@ -39,7 +39,7 @@ B.append("<h2>2.1 Colour palette</h2><h3>Primary</h3>")
 B.append(sw([("carmine-700", "#8C1419", "Headings, destructive actions (existing token)"), ("carmine-600", "#B01A20", "Pressed / hover primary (existing token)"), ("carmine-500", C["leaf"], "Primary buttons, links, focus ring, logo (existing token)"),
              ("carmine-100", C["leaf100"], "Selected rows, active nav item"), ("carmine-50", C["leaf50"], "Hover backgrounds, callouts (existing token)")]))
 B.append("<h3>AI</h3>")
-B.append(sw([("mint-700", C["ai"], "AI text, AI buttons, AI suggestion underline (contrast-safe)"), ("mint-400", "#95D9CD", "Logo mint: AI icons, AI panel border, highlights"), ("mint-100", C["ai100"], "AI preview background, AI chip")]))
+B.append(sw([("mint-700", C["ai"], "AI text, AI buttons, AI suggestion underline (contrast-safe)"), ("mint-400", "#95D9CD", "Light mint: AI icons, AI panel border, highlights"), ("mint-100", C["ai100"], "AI preview background, AI chip")]))
 B.append("<h3>Neutral</h3>")
 B.append(sw([("ink-900", C["ink"], "Primary text"), ("ink-600", C["ink2"], "Secondary text, icons"), ("ink-400", C["ink3"], "Placeholder, captions"),
              ("line", C["line"], "Borders, dividers"), ("canvas", C["canvas"], "App background behind pages"), ("paper", "#FFFFFF", "Page, cards, dialogs")]))

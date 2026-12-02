@@ -160,7 +160,7 @@ export function MentionField({
           id="mention-options"
           role="listbox"
           aria-label="People you can mention"
-          className="absolute z-20 mt-1 w-full max-w-xs overflow-hidden rounded-lg border border-neutral-200 bg-white shadow-lg"
+          className="absolute z-20 mt-1 w-full max-w-xs overflow-hidden rounded-lg border border-neutral-200 bg-paper shadow-lg"
         >
           {matches.map((person, index) => (
             <li key={person.id}>

@@ -112,7 +112,7 @@ export function SlashMenu({ editor }: { editor: Editor }) {
     <div
       role="listbox"
       aria-label="Insert a block"
-      className="absolute z-50 mt-1 w-56 overflow-hidden rounded-md border border-neutral-200 bg-white py-1 shadow-lg"
+      className="absolute z-50 mt-1 w-56 overflow-hidden rounded-md border border-neutral-200 bg-paper py-1 shadow-lg"
     >
       {matches.map((command, index) => (
         <button

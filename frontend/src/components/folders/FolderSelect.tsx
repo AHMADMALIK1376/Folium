@@ -60,7 +60,7 @@ export function FolderSelect({
       className={cn(
         // The card stacks below sm, so this gets its own row on a phone and does
         // not have to be squeezed to leave the title something.
-        "h-7 max-w-[9rem] shrink-0 truncate rounded-md border border-neutral-200 bg-white px-1.5 text-xs text-neutral-600",
+        "h-7 max-w-[9rem] shrink-0 truncate rounded-md border border-neutral-200 bg-paper px-1.5 text-xs text-neutral-600",
         "transition-colors hover:border-neutral-300 focus-visible:ring-2 focus-visible:ring-carmine-500 focus-visible:outline-none",
         "disabled:opacity-60",
         failed && "border-carmine-500 text-carmine-700",

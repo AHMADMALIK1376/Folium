@@ -65,7 +65,7 @@ export function ColourPalette({
         <PopoverPrimitive.Content
           sideOffset={6}
           onOpenAutoFocus={(event) => event.preventDefault()}
-          className="z-50 rounded-lg border border-neutral-200 bg-white p-2 shadow-lg"
+          className="z-50 rounded-lg border border-neutral-200 bg-paper p-2 shadow-lg"
         >
           <div role="group" aria-label={label} className="grid grid-cols-4 gap-1">
             {swatches.map((swatch) => (

@@ -44,7 +44,7 @@ export function FontSizeControl({ editor }: { editor: Editor }) {
           onChange={(event) =>
             editor.chain().focus().setFontSize(fontSizeValue(Number(event.target.value))).run()
           }
-          className="h-7 rounded-md border border-neutral-200 bg-white px-1.5 text-xs text-neutral-700 focus-visible:ring-2 focus-visible:ring-carmine-500 focus-visible:outline-none"
+          className="h-7 rounded-md border border-neutral-200 bg-paper px-1.5 text-xs text-neutral-700 focus-visible:ring-2 focus-visible:ring-carmine-500 focus-visible:outline-none"
         >
           {/* A size an imported document brought with it is offered too, so
               selecting it is possible and the box never shows a value that is

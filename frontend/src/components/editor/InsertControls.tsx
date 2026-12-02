@@ -19,7 +19,7 @@ const TRIGGER =
   "disabled:cursor-not-allowed disabled:opacity-40";
 
 const PANEL =
-  "z-50 rounded-lg border border-neutral-200 bg-white p-2 shadow-lg";
+  "z-50 rounded-lg border border-neutral-200 bg-paper p-2 shadow-lg";
 
 /** Keeps the editor's selection alive while a control is used.
  *

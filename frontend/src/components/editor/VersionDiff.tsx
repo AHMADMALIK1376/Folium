@@ -36,7 +36,7 @@ export function VersionDiff({
       </p>
 
       {!unchanged && (
-        <div className="folium-prose max-h-80 overflow-y-auto rounded-md border border-neutral-200 bg-white p-4 text-sm whitespace-pre-wrap">
+        <div className="folium-prose max-h-80 overflow-y-auto rounded-md border border-neutral-200 bg-paper p-4 text-sm whitespace-pre-wrap">
           {segments.map((segment, index) => {
             if (segment.op === "equal") {
               return <span key={index}>{segment.text}</span>;

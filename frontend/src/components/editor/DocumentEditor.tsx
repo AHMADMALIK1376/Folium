@@ -290,7 +290,7 @@ function DocumentEditorSurface({
   };
 
   return (
-    <div className="rounded-lg border border-neutral-200 bg-white">
+    <div className="rounded-lg border border-neutral-200 bg-paper">
       <div
         data-print-hide
         className="flex flex-wrap items-center gap-3 border-b border-neutral-200 px-4 py-3"
@@ -465,7 +465,7 @@ function DocumentEditorSurface({
           page, and rendered only for editors — everything it inserts is refused
           for a viewer anyway. */}
       <div className="relative flex justify-center overflow-x-auto bg-neutral-100 py-6 print:block print:overflow-visible print:bg-transparent print:p-0">
-        <div className="folium-page bg-white shadow-md print:shadow-none">
+        <div className="folium-page bg-page shadow-page print:shadow-none">
           <EditorContent editor={editor} />
         </div>
         {editor && editable && <SlashMenu editor={editor} />}
@@ -516,7 +516,7 @@ export function DocumentEditor({ document }: { document: DocumentDetail }) {
 
   if (collab.loading) {
     return (
-      <div className="rounded-lg border border-neutral-200 bg-white">
+      <div className="rounded-lg border border-neutral-200 bg-paper">
         <div className="flex items-center gap-3 border-b border-neutral-200 px-4 py-3">
           <Link
             href="/dashboard"

@@ -194,7 +194,7 @@ export function FindReplaceBar({
         aria-label="Find"
         placeholder="Find"
         autoFocus
-        className="h-7 w-full min-w-0 rounded-md border border-neutral-200 bg-white px-2 text-sm outline-none focus-visible:border-carmine-500 sm:w-44 sm:flex-none"
+        className="h-7 w-full min-w-0 rounded-md border border-neutral-200 bg-paper px-2 text-sm outline-none focus-visible:border-carmine-500 sm:w-44 sm:flex-none"
       />
 
       {/* Reported rather than left silent: after typing, nothing on screen is
@@ -258,7 +258,7 @@ export function FindReplaceBar({
                 onChange={(event) => setReplacement(event.target.value)}
                 aria-label="Replace with"
                 placeholder="Replace with"
-                className="h-7 w-full min-w-0 rounded-md border border-neutral-200 bg-white px-2 text-sm outline-none focus-visible:border-carmine-500 sm:w-44 sm:flex-none"
+                className="h-7 w-full min-w-0 rounded-md border border-neutral-200 bg-paper px-2 text-sm outline-none focus-visible:border-carmine-500 sm:w-44 sm:flex-none"
               />
               <Button size="sm" variant="ghost" disabled={state.total === 0} onClick={replaceCurrent}>
                 Replace

@@ -46,7 +46,7 @@ const DialogOverlay = React.forwardRef<
       data-slot="dialog-overlay"
       ref={ref}
       className={cn(
-        "fixed inset-0 isolate z-50 bg-black/10 duration-100 supports-backdrop-filter:backdrop-blur-xs data-open:animate-in data-open:fade-in-0 data-closed:animate-out data-closed:fade-out-0",
+        "fixed inset-0 isolate z-50 bg-black/30 duration-100 supports-backdrop-filter:backdrop-blur-xs data-open:animate-in data-open:fade-in-0 data-closed:animate-out data-closed:fade-out-0",
         className
       )}
       {...props}
@@ -74,7 +74,7 @@ const DialogContent = React.forwardRef<
           // the folders dialog measured 459px of content inside a 343px box, with
           // the text and buttons painted past the edge. Fixed here because every
           // dialog inherits it.
-          "fixed top-1/2 left-1/2 z-50 grid grid-cols-[minmax(0,1fr)] w-full max-w-[calc(100%-2rem)] -translate-x-1/2 -translate-y-1/2 gap-4 rounded-xl bg-popover p-4 text-sm text-popover-foreground ring-1 ring-foreground/10 duration-100 outline-none sm:max-w-sm data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95",
+          "fixed top-1/2 left-1/2 z-50 grid grid-cols-[minmax(0,1fr)] w-full max-w-[calc(100%-2rem)] -translate-x-1/2 -translate-y-1/2 gap-4 rounded-lg bg-paper p-6 text-sm text-ink-900 shadow-pop ring-1 ring-line duration-100 outline-none sm:max-w-sm data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95",
           className
         )}
         {...props}
@@ -149,7 +149,7 @@ const DialogTitle = React.forwardRef<
       data-slot="dialog-title"
       ref={ref}
       className={cn(
-        "font-heading text-base leading-none font-medium",
+        "font-heading text-title",
         className
       )}
       {...props}
@@ -167,7 +167,7 @@ const DialogDescription = React.forwardRef<
       data-slot="dialog-description"
       ref={ref}
       className={cn(
-        "text-sm text-muted-foreground *:[a]:underline *:[a]:underline-offset-3 *:[a]:hover:text-foreground",
+        "text-sm text-ink-600 *:[a]:underline *:[a]:underline-offset-3 *:[a]:hover:text-foreground",
         className
       )}
       {...props}

@@ -31,7 +31,8 @@ import { PublishedNote } from "@/components/editor/PublishedNote";
 import { FindReplaceBar } from "@/components/editor/FindReplaceBar";
 import { SidePanel, usePanel, type PanelId } from "@/components/editor/SidePanel";
 import {
-  pageDimensions,
+  PAGE_SIZE_LABELS,
+  presetNameFor,
   pageSetupCss,
   withDefaults,
   type PageSetup,
@@ -52,6 +53,10 @@ import {
   type SectionSetup,
 } from "@/lib/editor/sections";
 import { pageName, SectionLayout, sectionAtCaret, sectionsIn } from "@/lib/editor/sectionLayout";
+import { changesPageSetup, onlyPageSetup, PageSetupState, pageSetupIn } from "@/lib/editor/pageSetupState";
+import { LayoutPanel } from "@/components/editor/LayoutPanel";
+import { useToast } from "@/components/ui/toast";
+import type { Transaction } from "@tiptap/pm/state";
 import {
   HeaderFooterBar,
   HeaderFooterOverlay,
@@ -138,7 +143,12 @@ function DocumentEditorSurface({
   const [showingShortcuts, setShowingShortcuts] = useState(false);
   const template = useTemplateToggle(document.id, document.is_template);
   // The right-hand panel: one at a time, remembered per browser.
-  const available: PanelId[] = document.attachments_enabled ? ["comments", "attachments"] : ["comments"];
+  // Layout is for those who may change the document's pages.
+  const available: PanelId[] = [
+    "comments",
+    ...(document.attachments_enabled ? (["attachments"] as const) : []),
+    ...(canEdit(document) ? (["layout"] as const) : []),
+  ];
   const { panel, setPanel, toggle: togglePanel } = usePanel(available);
   // Clicking a highlighted passage brings its thread forward, so the panel
   // has to be the one showing.
@@ -174,8 +184,19 @@ function DocumentEditorSurface({
     withDefaults(document.page_setup),
   );
 
+  // The editor, for the setup changes made before it exists in this scope.
+  const editorRef = useRef<Editor | null>(null);
+
+  /** Changes the document's page setup as an editing step (pageSetupState.ts):
+   *  one step of the undo history, unless `history` is false. The state and
+   *  the save follow from the transaction, below, so undo saves too. */
   const changePageSetup = useCallback(
-    (next: PageSetup) => {
+    (next: PageSetup, options?: { history?: boolean }) => {
+      const current = editorRef.current;
+      if (current && !current.isDestroyed) {
+        current.commands.changePageSetup(next, options);
+        return;
+      }
       setPageSetup(next);
       // Through the same autosave as everything else, so it is debounced with
       // the typing around it and flushed on unload by machinery that already
@@ -194,7 +215,8 @@ function DocumentEditorSurface({
     [pageSetup.header_footer],
   );
   const changeHeaderFooter = useCallback(
-    (next: HeaderFooter) => changePageSetup({ ...pageSetup, header_footer: next }),
+    (next: HeaderFooter, options?: { history?: boolean }) =>
+      changePageSetup({ ...pageSetup, header_footer: next }, options),
     [changePageSetup, pageSetup],
   );
   // The header or footer open for editing, if any, and the place in it last
@@ -223,6 +245,8 @@ function DocumentEditorSurface({
       // pages are drawn over the document and never stored in it. Starts with
       // the sheet as loaded; changes reach it through setPagination below.
       Pagination.configure({ ...geometryOf(pageSetup), enabled: view === "page", headerFooter }),
+      // The page setup as part of the editing state: changes undo with Ctrl+Z.
+      PageSetupState.configure({ initial: pageSetup }),
       // Each section's text at its own width, when there is more than one.
       SectionLayout.configure({ base: sectionSetupOf(pageSetup) }),
       ...(collab.enabled && collab.doc
@@ -292,6 +316,8 @@ function DocumentEditorSurface({
       // with an empty transaction from `setEditable` and `setOptions`, and
       // saving on one of those writes the loaded content back unprompted.
       if (!transaction.docChanged) return;
+      // A page setup change is saved as one (below), not as content.
+      if (onlyPageSetup(transaction)) return;
       schedule({ content: editor.getJSON() as TipTapDoc });
     },
   },
@@ -330,6 +356,23 @@ function DocumentEditorSurface({
   };
 
   // A new paper size, orientation or margins: measure the pages again.
+  // Page setup changes, undos included, reach the page and the server here.
+  useEffect(() => {
+    editorRef.current = editor;
+    if (!editor) return;
+    const onTransaction = ({ transaction }: { transaction: Transaction }) => {
+      if (!changesPageSetup(transaction)) return;
+      const next = pageSetupIn(editor.state);
+      if (!next) return;
+      setPageSetup(next);
+      schedule({ page_setup: next });
+    };
+    editor.on("transaction", onTransaction);
+    return () => {
+      editor.off("transaction", onTransaction);
+    };
+  }, [editor, schedule]);
+
   // Keyed on the paper alone: a header edit also changes the page setup, and
   // must not make every page be measured again.
   const geometry = useMemo(
@@ -352,17 +395,31 @@ function DocumentEditorSurface({
   // The page setup the toolbar shows and changes: the caret's section's.
   const shownSetup: PageSetup =
     caretSection && caretSection.index > 0 ? { ...pageSetup, ...caretSection.section.setup } : pageSetup;
-  const changeShownSetup = (next: PageSetup) => {
-    if (caretSection && caretSection.index > 0) {
-      editor?.commands.setSectionSetup(caretSection.index, sectionSetupOf(next));
-    } else {
-      changePageSetup(next);
+  const toast = useToast();
+  /** Changes one section's paper or margins: the document's own setup for the
+   *  first, its break for any other. One undo step either way, and a moment
+   *  to take it back when the paper itself changed, which moves every page. */
+  const changeSection = (index: number, next: SectionSetup) => {
+    const before = (sections[index] ?? { setup: pageSetup }).setup;
+    if (index > 0) editor?.commands.setSectionSetup(index, next);
+    else changePageSetup({ ...pageSetup, ...next });
+    if (before.size !== next.size || before.orientation !== next.orientation) {
+      toast({
+        message: `${sections.length > 1 ? `Section ${index + 1}: paper` : "Paper"} changed to ${describeSection(next)}`,
+        actions: [{ label: "Undo", onClick: () => editor?.chain().focus().undo().run() }],
+      });
     }
   };
+
   // Where the first header and the last footer go.
   const pages = editor ? pagesOf(editor.state) : null;
   const lastSection = pages?.pageSections.at(-1) ?? 0;
-  const edgeOf = (index: number, which: "top" | "bottom") => {
+  // Which pages each section runs over, in page view.
+  const pageRanges = sections.map((_, i) => {
+    const numbers = (pages?.pageSections ?? []).flatMap((s, p) => (s === i ? [p + 1] : []));
+    if (!numbers.length) return "";
+    return numbers.length === 1 ? `Page ${numbers[0]}` : `Pages ${numbers[0]}–${numbers.at(-1)}`;
+  });  const edgeOf = (index: number, which: "top" | "bottom") => {
     const g = geometryOfSection((sections[index] ?? { setup: pageSetup }).setup);
     if (layout) {
       const c = layout.columns[index];
@@ -567,6 +624,9 @@ function DocumentEditorSurface({
                 Find
               </MenuItem>
               {editable && (
+                <MenuItem onSelect={() => setPanel("layout")}>Layout</MenuItem>
+              )}
+              {editable && (
                 <MenuItem onSelect={() => openHeaderFooter({ kind: "header", page: 1 })}>
                   Header &amp; footer
                 </MenuItem>
@@ -610,18 +670,18 @@ function DocumentEditorSurface({
           <EditorToolbar
             editor={editor}
             documentId={document.id}
-            pageSetup={shownSetup}
-            onPageSetupChange={changeShownSetup}
-            pageSetupSection={
-              caretSection && sections.length > 1 ? `Section ${caretSection.index + 1} of ${sections.length}` : undefined
-            }
+            layout={{
+              label: `${PAGE_SIZE_LABELS[shownSetup.size]} · ${presetNameFor(shownSetup.margins) ?? "Custom"}`,
+              open: panel === "layout",
+              onToggle: () => togglePanel("layout"),
+            }}
           />
           {/* Contextual: appears only while the caret is in a table. */}
           <TableControls editor={editor} />
           {hfTarget && (
             <HeaderFooterBar
               hf={headerFooter}
-              onChange={changeHeaderFooter}
+              onChange={(next) => changeHeaderFooter(next)}
               onInsert={(content) => hfSlot.current?.chain().focus().insertContent(content).run()}
               onClose={closeHeaderFooter}
             />
@@ -742,7 +802,7 @@ function DocumentEditorSurface({
                 <HeaderFooterOverlay
                   target={hfTarget}
                   hf={headerFooter}
-                  onChange={changeHeaderFooter}
+                  onChange={(next) => changeHeaderFooter(next, { history: false })}
                   onFocusSlot={(slot) => (hfSlot.current = slot)}
                   onClose={closeHeaderFooter}
                   container={sheetArea}
@@ -769,6 +829,29 @@ function DocumentEditorSurface({
             />
           </SidePanel>
         )}
+        {panel === "layout" && editable && editor && (
+          <SidePanel label="Layout" onClose={() => setPanel(null)}>
+            <LayoutPanel
+              sections={sections.length ? sections : [{ setup: sectionSetupOf(pageSetup), from: 0 }]}
+              caretSection={caretSection?.index ?? 0}
+              pageRanges={pageRanges}
+              headerFooter={headerFooter}
+              onChangeSection={changeSection}
+              onChangeHeaderFooter={(next) => changeHeaderFooter(next)}
+              onEditHeaderFooter={(kind) => openHeaderFooter({ kind, page: 1 })}
+              onGoToSection={(i) => {
+                const from = sections[i]?.from ?? 0;
+                editor.chain().focus().setTextSelection(i === 0 ? 1 : from + 2).scrollIntoView().run();
+              }}
+              onInsertSectionBreak={() => editor.chain().focus().insertSectionBreak().run()}
+              onRemoveSectionBreak={(i) => {
+                const from = sections[i]?.from;
+                if (from != null) editor.chain().focus().deleteRange({ from, to: from + 1 }).run();
+              }}
+            />
+          </SidePanel>
+        )}
+
         {panel === "attachments" && document.attachments_enabled && (
           <SidePanel label="Attachments" onClose={() => setPanel(null)}>
             <AttachmentsPanel documentId={document.id} canEdit={editable} />

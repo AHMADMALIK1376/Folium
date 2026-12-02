@@ -1,4 +1,5 @@
-import { act, render, screen, waitFor } from "@testing-library/react";
+import { act, render as rtlRender, screen, waitFor } from "@testing-library/react";
+import { ToastProvider } from "@/components/ui/toast";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -93,6 +94,9 @@ vi.mock("@tiptap/react", () => ({
 }));
 
 const { DocumentEditor } = await import("./DocumentEditor");
+
+// The editor offers Undo in a toast, so it needs the provider the app has.
+const render = (ui: React.ReactElement) => rtlRender(ui, { wrapper: ToastProvider });
 
 function makeDocument(
   permission: Permission,

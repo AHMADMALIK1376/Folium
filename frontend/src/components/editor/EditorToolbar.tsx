@@ -12,17 +12,16 @@ import {
   Redo2Icon,
   RemoveFormattingIcon,
   Undo2Icon,
+  LayoutTemplateIcon as LayoutIcon,
 } from "lucide-react";
 
 import { AlignmentControls, FormattingControls } from "@/components/editor/FormattingControls";
 import { ImageButton } from "@/components/editor/ImageButton";
 import { InsertControls } from "@/components/editor/InsertControls";
 import { LinkDialog } from "@/components/editor/LinkDialog";
-import { PageSetupControl } from "@/components/editor/PageSetupControl";
 import { IconButton } from "@/components/ui/icon-button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Tooltip } from "@/components/ui/tooltip";
-import type { PageSetup } from "@/lib/editor/pageSetup";
 import { changeCase } from "@/lib/editor/document";
 import { cn } from "@/lib/utils";
 
@@ -87,17 +86,13 @@ function Divider() {
 export function EditorToolbar({
   editor,
   documentId,
-  pageSetup,
-  onPageSetupChange,
-  pageSetupSection,
+  layout,
 }: {
   editor: Editor;
   documentId: string;
-  /** Omitted in tests that only exercise the formatting buttons. */
-  pageSetup?: PageSetup;
-  onPageSetupChange?: (next: PageSetup) => void;
-  /** Which section the page setup is for, when there are several. */
-  pageSetupSection?: string;
+  /** The Layout panel's toggle, showing the paper and margins in force ("A4 ·
+   *  Normal"). Omitted in tests that only exercise the formatting buttons. */
+  layout?: { label: string; open: boolean; onToggle: () => void };
 }) {
   const block = currentBlock(editor);
 
@@ -249,8 +244,22 @@ export function EditorToolbar({
         </ToolbarButton>
         <InsertControls editor={editor} />
       </ToolbarGroup>
-      {pageSetup && onPageSetupChange && (
-        <PageSetupControl setup={pageSetup} onChange={onPageSetupChange} section={pageSetupSection} />
+      {layout && (
+        <button
+          type="button"
+          aria-label="Layout"
+          aria-pressed={layout.open}
+          title="Paper, margins, headers and footers, sections"
+          onClick={layout.onToggle}
+          className={cn(
+            "flex h-7 shrink-0 items-center gap-1.5 rounded-md px-2 text-xs transition-colors",
+            "focus-visible:ring-2 focus-visible:ring-carmine-500 focus-visible:outline-none",
+            layout.open ? "bg-carmine-100 font-semibold text-carmine-700" : "text-ink-600 hover:bg-neutral-100",
+          )}
+        >
+          <LayoutIcon className="size-4" aria-hidden />
+          {layout.label}
+        </button>
       )}
       <ToolbarGroup label="More formatting" icon={<MoreHorizontalIcon />} closeOnPick>
         <ToolbarButton

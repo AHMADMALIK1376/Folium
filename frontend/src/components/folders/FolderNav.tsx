@@ -27,14 +27,14 @@ export function FolderNav({ folders }: { folders: Folder[] }) {
   return (
     <div className="mt-6">
       <div className="mb-2 flex items-center justify-between gap-2 px-3">
-        <h2 className="text-xs font-medium tracking-wide text-neutral-400 uppercase">
+        <h2 className="text-micro tracking-wide text-ink-600 uppercase">
           Folders
         </h2>
         <ManageFoldersDialog folders={folders} />
       </div>
 
       {folders.length === 0 ? (
-        <p className="px-3 text-xs leading-relaxed text-neutral-400">
+        <p className="px-3 text-small text-ink-600">
           Group documents you own. Sharing is unaffected.
         </p>
       ) : (
@@ -87,16 +87,16 @@ function FolderLink({
       prefetch={false}
       aria-current={active ? "page" : undefined}
       className={cn(
-        "flex items-center justify-between gap-2 rounded-md px-3 py-1.5 text-sm transition-colors",
+        "flex items-center justify-between gap-2 rounded-md px-3 py-1.5 text-body transition-colors",
         active
-          ? "bg-paper font-medium text-carmine-700 shadow-sm"
-          : "text-neutral-600 hover:bg-paper hover:text-neutral-900",
+          ? "bg-carmine-100 font-semibold text-carmine-700"
+          : "text-ink-600 hover:bg-carmine-50 hover:text-ink-900",
         muted && !active && "text-neutral-500",
       )}
     >
       <span className="truncate">{label}</span>
       {count != null && count > 0 && (
-        <span className="shrink-0 text-xs text-neutral-400">{count}</span>
+        <span className="shrink-0 text-small text-ink-600">{count}</span>
       )}
     </Link>
   );

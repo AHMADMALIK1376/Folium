@@ -5,16 +5,21 @@ import { CreateDocumentButton } from "@/components/documents/CreateDocumentButto
 import { DeleteDocumentDialog } from "@/components/documents/DeleteDocumentDialog";
 import { DocumentList } from "@/components/documents/DocumentList";
 import { DocumentSearch } from "@/components/documents/DocumentSearch";
+import { DocumentTile, splitForHome } from "@/components/documents/DocumentTile";
 import { DuplicateButton } from "@/components/documents/DuplicateButton";
 import { ImportDocumentButton } from "@/components/documents/ImportDocumentButton";
 import { StarButton } from "@/components/documents/StarButton";
 import { TemplatePicker } from "@/components/documents/TemplatePicker";
+import { TemplateStrip } from "@/components/documents/TemplateStrip";
 import { UNFILED } from "@/components/folders/FolderNav";
 import { FolderSelect } from "@/components/folders/FolderSelect";
 import { getDocuments, getFolders } from "@/lib/api/server";
-import type { DocumentListResponse, Folder } from "@/lib/api/types";
+import type { DocumentListItem, DocumentListResponse, Folder } from "@/lib/api/types";
 
 export const metadata = { title: "Your documents — Folium" };
+
+/** How many recent documents Home shows as cards before the list. */
+const CONTINUE_COUNT = 4;
 
 export default async function DashboardPage({
   searchParams,
@@ -52,11 +57,30 @@ export default async function DashboardPage({
   // because there is no honest name to show for one that is gone.
   const heading = named?.name ?? (filter === UNFILED ? "Unfiled" : "Documents");
 
+  // Home (H1): the most recent few as cards, the rest as the list beneath.
+  const { cards, rest } = splitForHome(owned, filtering, CONTINUE_COUNT);
+
+  const actions = (document: DocumentListItem) => (
+    <span className="flex items-center gap-1">
+      <FolderSelect documentId={document.id} folderId={document.folder_id} folders={folders} />
+      <DuplicateButton documentId={document.id} title={document.title} />
+      <StarButton documentId={document.id} starred={document.starred} />
+      <DeleteDocumentDialog document={document} />
+    </span>
+  );
+
   return (
     <>
-      <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
+      <div className="mb-6 flex flex-wrap items-end justify-between gap-3">
         <div className="flex min-w-0 flex-wrap items-baseline gap-3">
-          <h1 className="truncate text-xl font-semibold text-neutral-900">{heading}</h1>
+          <div className="min-w-0">
+            <h1 className="truncate text-display tracking-tight text-ink-900">{heading}</h1>
+            {!filtering && (
+              <p className="mt-1 text-body text-ink-600">
+                Pick up where you left off, or start something new.
+              </p>
+            )}
+          </div>
           {filtering && (
             <Link
               href="/dashboard"
@@ -67,7 +91,7 @@ export default async function DashboardPage({
             </Link>
           )}
         </div>
-        <div className="flex flex-wrap items-center gap-4">
+        <div className="flex flex-wrap items-center gap-2">
           <ImportDocumentButton />
           {/* Templates the reader owns. Built-in ones are content in the app
               and need no fetching. */}
@@ -92,32 +116,40 @@ export default async function DashboardPage({
         <>
           <DocumentSearch />
 
+          {cards.length > 0 && (
+            <section aria-labelledby="continue-heading" className="mb-8">
+              <h2 id="continue-heading" className="mb-3 text-heading text-ink-900">
+                Continue writing
+              </h2>
+              <ul className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+                {cards.map((document) => (
+                  <DocumentTile key={document.id} document={document} action={actions(document)} />
+                ))}
+              </ul>
+            </section>
+          )}
+
+          {!filtering && <TemplateStrip templates={data.owned.filter((d) => d.is_template)} />}
+
           <DocumentList
             title={
               filtering
                 ? owned.length === 1
                   ? "1 document"
                   : `${owned.length} documents`
-                : "Your documents"
+                : cards.length > 0
+                  ? "More of your documents"
+                  : "Your documents"
             }
-            documents={owned}
+            documents={rest}
             emptyMessage={
               filtering
                 ? "Nothing filed here yet. Use the folder control on a document to move it."
-                : "You have no documents yet."
+                : cards.length > 0
+                  ? undefined
+                  : "You have no documents yet."
             }
-            renderAction={(document) => (
-              <span className="flex items-center gap-1">
-                <FolderSelect
-                  documentId={document.id}
-                  folderId={document.folder_id}
-                  folders={folders}
-                />
-                <DuplicateButton documentId={document.id} title={document.title} />
-                <StarButton documentId={document.id} starred={document.starred} />
-                <DeleteDocumentDialog document={document} />
-              </span>
-            )}
+            renderAction={actions}
           />
 
           {/* Hidden while filtering: a folder holds documents you own, so the

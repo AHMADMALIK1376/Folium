@@ -21,13 +21,15 @@ export function DocumentList<T extends DocumentSummary>({
 
   return (
     <section className="mb-8">
-      <h2 className="mb-3 text-sm font-medium text-neutral-500">{title}</h2>
+      <h2 className="mb-3 text-heading text-ink-900">{title}</h2>
       {documents.length === 0 ? (
-        <p className="rounded-lg border border-dashed border-neutral-200 p-6 text-center text-sm text-neutral-500">
+        <p className="rounded-md border border-dashed border-line p-6 text-center text-body text-ink-600">
           {emptyMessage}
         </p>
       ) : (
-        <ul className="grid gap-2">
+        // One bordered list rather than separate boxes: a table of documents,
+        // read down, as on the Home design.
+        <ul className="overflow-hidden rounded-md border border-line bg-paper">
           {documents.map((document) => (
             <DocumentCard
               key={document.id}

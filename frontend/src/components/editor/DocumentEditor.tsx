@@ -36,7 +36,22 @@ import {
   withDefaults,
   type PageSetup,
 } from "@/lib/editor/pageSetup";
-import { PageIndicator, switchView, useDocumentView, ViewToggle, type DocumentView } from "@/components/editor/PageView";
+import {
+  PageIndicator,
+  PaperLayer,
+  switchView,
+  useDocumentView,
+  ViewToggle,
+  type DocumentView,
+} from "@/components/editor/PageView";
+import {
+  columns,
+  describeSection,
+  geometryOfSection,
+  sectionSetupOf,
+  type SectionSetup,
+} from "@/lib/editor/sections";
+import { pageName, SectionLayout, sectionAtCaret, sectionsIn } from "@/lib/editor/sectionLayout";
 import {
   HeaderFooterBar,
   HeaderFooterOverlay,
@@ -65,24 +80,23 @@ import { useCollaboration } from "@/lib/collab/useCollaboration";
 import { CommentHighlights } from "@/lib/editor/commentHighlights";
 import { FindReplace } from "@/lib/editor/findReplace";
 import { baseExtensions } from "@/lib/editor/extensions";
-import { Pagination, type PageGeometry } from "@/lib/editor/pagination";
+import { Pagination, pagesOf, type PageGeometry } from "@/lib/editor/pagination";
 import { useAutosave } from "@/lib/hooks/useAutosave";
 
 /** The sheet the pagination measures against, in CSS pixels. */
-function geometryOf(setup: PageSetup): PageGeometry {
-  const PX = 96;
-  return {
-    pageHeight: pageDimensions(setup).height * PX,
-    marginTop: setup.margins.top * PX,
-    marginBottom: setup.margins.bottom * PX,
-    gap: 24,
-  };
+function geometryOf(setup: PageSetup | SectionSetup): PageGeometry {
+  return { ...geometryOfSection(setup), gap: 24 };
 }
 
-function marginsPx(setup: PageSetup) {
-  const PX = 96;
-  const m = setup.margins;
-  return { top: m.top * PX, right: m.right * PX, bottom: m.bottom * PX, left: m.left * PX };
+/** Named pages for print, one per section: each prints on its own paper. */
+function sectionPrintCss(sections: { setup: SectionSetup }[]) {
+  if (sections.length < 2) return "";
+  return sections
+    .map(({ setup }, i) => {
+      const m = setup.margins;
+      return `@page ${pageName(i)} { size: ${setup.size} ${setup.orientation}; margin: ${m.top}in ${m.right}in ${m.bottom}in ${m.left}in; }`;
+    })
+    .join("\n");
 }
 
 /** Whether the document itself may be changed.
@@ -209,6 +223,8 @@ function DocumentEditorSurface({
       // pages are drawn over the document and never stored in it. Starts with
       // the sheet as loaded; changes reach it through setPagination below.
       Pagination.configure({ ...geometryOf(pageSetup), enabled: view === "page", headerFooter }),
+      // Each section's text at its own width, when there is more than one.
+      SectionLayout.configure({ base: sectionSetupOf(pageSetup) }),
       ...(collab.enabled && collab.doc
         ? [
             Collaboration.configure({ document: collab.doc }),
@@ -322,7 +338,42 @@ function DocumentEditorSurface({
   );
   useEffect(() => {
     editor?.commands.setPagination({ geometry });
+    editor?.commands.setSectionBase(
+      sectionSetupOf({ size: pageSetup.size, orientation: pageSetup.orientation, margins: pageSetup.margins }),
+    );
+    // Keyed on geometry, which follows exactly these three.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [editor, geometry]);
+
+  // Sections, read from the document on every render (cheap: top-level only).
+  const sections = editor ? sectionsIn(editor.state) : [];
+  const caretSection = editor ? sectionAtCaret(editor.state) : null;
+  const layout = sections.length > 1 ? columns(sections.map((s) => geometryOfSection(s.setup))) : null;
+  // The page setup the toolbar shows and changes: the caret's section's.
+  const shownSetup: PageSetup =
+    caretSection && caretSection.index > 0 ? { ...pageSetup, ...caretSection.section.setup } : pageSetup;
+  const changeShownSetup = (next: PageSetup) => {
+    if (caretSection && caretSection.index > 0) {
+      editor?.commands.setSectionSetup(caretSection.index, sectionSetupOf(next));
+    } else {
+      changePageSetup(next);
+    }
+  };
+  // Where the first header and the last footer go.
+  const pages = editor ? pagesOf(editor.state) : null;
+  const lastSection = pages?.pageSections.at(-1) ?? 0;
+  const edgeOf = (index: number, which: "top" | "bottom") => {
+    const g = geometryOfSection((sections[index] ?? { setup: pageSetup }).setup);
+    if (layout) {
+      const c = layout.columns[index];
+      return { margin: which === "top" ? g.marginTop : g.marginBottom, left: c.left, width: c.width };
+    }
+    return {
+      margin: which === "top" ? g.marginTop : g.marginBottom,
+      left: g.marginLeft,
+      width: g.pageWidth - g.marginLeft - g.marginRight,
+    };
+  };
 
   // The stored view arrives after mount; the switch arrives from the status
   // bar and the More menu. Either way the caret stays where it is on screen.
@@ -559,8 +610,11 @@ function DocumentEditorSurface({
           <EditorToolbar
             editor={editor}
             documentId={document.id}
-            pageSetup={pageSetup}
-            onPageSetupChange={changePageSetup}
+            pageSetup={shownSetup}
+            onPageSetupChange={changeShownSetup}
+            pageSetupSection={
+              caretSection && sections.length > 1 ? `Section ${caretSection.index + 1} of ${sections.length}` : undefined
+            }
           />
           {/* Contextual: appears only while the caret is in a table. */}
           <TableControls editor={editor} />
@@ -632,6 +686,7 @@ function DocumentEditorSurface({
           <style>{pageSetupCss(pageSetup)}</style>
           {/* Headers and footers on paper, as the page's own margin boxes. */}
           <style>{headerFooterPrintCss(headerFooter)}</style>
+          <style>{sectionPrintCss(sections)}</style>
 
           {/* Positioned relative so the slash menu can hang off the editor rather
               than the page, and rendered only for editors. */}
@@ -659,13 +714,28 @@ function DocumentEditorSurface({
                 className={[
                   "folium-page relative bg-page shadow-page print:shadow-none",
                   view === "page" ? "is-paginated" : "",
+                  layout ? "has-sections" : "",
                   editable ? "can-edit-hf" : "",
                   hfTarget ? "is-editing-hf" : "",
                 ].join(" ")}
+                style={layout ? ({ "--folium-sheet-width": `${layout.width}px` } as React.CSSProperties) : undefined}
               >
-                <EditorContent editor={editor} />
+                {view === "page" && <PaperLayer
+                    editor={editor}
+                    sheetWidth={layout?.width ?? null}
+                    sections={(sections.length ? sections : [{ setup: pageSetup }]).map((s) => geometryOfSection(s.setup))}
+                  />}
+                {/* Positioned, so it paints above the paper. */}
+                <div className="relative">
+                  <EditorContent editor={editor} />
+                </div>
                 {view === "page" && (
-                  <SheetEdges editor={editor} hf={headerFooter} margins={marginsPx(pageSetup)} />
+                  <SheetEdges
+                    editor={editor}
+                    hf={headerFooter}
+                    first={edgeOf(0, "top")}
+                    last={edgeOf(lastSection, "bottom")}
+                  />
                 )}
               </div>
               {hfTarget && view === "page" && (
@@ -719,7 +789,8 @@ function DocumentEditorSurface({
           <Chip variant="style">{document.permission === "comment" ? "Commenting" : "Viewing"}</Chip>
         )}
         <span className="ml-auto">
-          {pageSetup.size.toUpperCase()} · {pageSetup.orientation === "landscape" ? "Landscape" : "Portrait"}
+          {sections.length > 1 && caretSection ? `Section ${caretSection.index + 1} · ` : ""}
+          {describeSection(caretSection?.section.setup ?? pageSetup)}
         </span>
         {/* On a phone the switch lives in the More menu instead. */}
         <ViewToggle view={view} onChange={changeView} className="hidden md:flex" />

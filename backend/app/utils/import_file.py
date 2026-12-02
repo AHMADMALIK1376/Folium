@@ -20,6 +20,29 @@ TOC_RE = re.compile(r"^<!--\s*toc\s*-->$", re.IGNORECASE)
 # renders as nothing anywhere else and comes back as precisely itself: the node,
 # like the contents list, stores nothing but where it is.
 PAGE_BREAK_RE = re.compile(r"^<!--\s*pagebreak\s*-->$", re.IGNORECASE)
+# A section break, with the next section's paper and margins spelled out:
+# size, orientation, then the margins in inches as CSS orders them (top right
+# bottom left). Anything that does not parse is left as a comment line.
+SECTION_RE = re.compile(
+    r"^<!--\s*section:\s*(a4|letter|legal)\s+(portrait|landscape)"
+    r"\s+(\d+(?:\.\d+)?)\s+(\d+(?:\.\d+)?)\s+(\d+(?:\.\d+)?)\s+(\d+(?:\.\d+)?)\s*-->$",
+    re.IGNORECASE,
+)
+
+
+def _inches(margins: dict[str, Any], edge: str) -> str:
+    """A margin for the section marker, bounded as the page setup is."""
+    try:
+        value = min(max(float(margins.get(edge, 1)), 0.0), 3.0)
+    except (TypeError, ValueError):
+        value = 1.0
+    return f"{value:g}"
+
+
+def _margin(raw: str) -> float:
+    # The bounds the page setup enforces (app/schemas/page_setup.py).
+    value = min(max(float(raw), 0.0), 3.0)
+    return int(value) if value == int(value) else value
 # Checked before BULLET_RE, always: "- [ ] milk" also matches a bullet, whose
 # text would then be "[ ] milk" — a checklist quietly demoted to a list.
 TASK_RE = re.compile(r"^[-*]\s+\[([ xX])\]\s+(.*)$")
@@ -435,6 +458,22 @@ def markdown_to_doc(md: str) -> dict[str, Any]:
         if PAGE_BREAK_RE.match(line):
             close_list()
             content.append({"type": "pageBreak"})
+            index += 1
+            continue
+
+        if section := SECTION_RE.match(line):
+            close_list()
+            top, right, bottom, left = (_margin(section.group(i)) for i in range(3, 7))
+            content.append(
+                {
+                    "type": "sectionBreak",
+                    "attrs": {
+                        "size": section.group(1).lower(),
+                        "orientation": section.group(2).lower(),
+                        "margins": {"top": top, "right": right, "bottom": bottom, "left": left},
+                    },
+                }
+            )
             index += 1
             continue
 
@@ -889,6 +928,14 @@ def doc_to_markdown(doc: dict[str, Any]) -> str:
 
         elif kind == "pageBreak":
             chunks.append("<!-- pagebreak -->")
+
+        elif kind == "sectionBreak":
+            attrs = block.get("attrs") if isinstance(block.get("attrs"), dict) else {}
+            margins = attrs.get("margins") if isinstance(attrs.get("margins"), dict) else {}
+            size = attrs.get("size") if attrs.get("size") in ("a4", "letter", "legal") else "a4"
+            orientation = "landscape" if attrs.get("orientation") == "landscape" else "portrait"
+            spelled = " ".join(_inches(margins, edge) for edge in ("top", "right", "bottom", "left"))
+            chunks.append(f"<!-- section: {size} {orientation} {spelled} -->")
 
         elif kind == "image":
             attrs = block.get("attrs")

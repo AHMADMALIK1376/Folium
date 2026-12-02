@@ -66,10 +66,14 @@ export function PageSetupControl({
   setup,
   onChange,
   disabled = false,
+  section,
 }: {
   setup: PageSetup;
   onChange: (next: PageSetup) => void;
   disabled?: boolean;
+  /** "Section 2 of 3" when the document has sections: the setting changes the
+   *  caret's section, and only that one. */
+  section?: string;
 }) {
   const [open, setOpen] = useState(false);
   const [draft, setDraft] = useState<Record<string, string>>({});
@@ -111,6 +115,11 @@ export function PageSetupControl({
           align="start"
           className="z-50 w-72 rounded-lg border border-neutral-200 bg-paper p-3 shadow-lg"
         >
+          {section && (
+            <p className="mb-2 rounded-md bg-neutral-100 px-2 py-1 text-xs text-neutral-700">
+              {section} · changes apply to this section only
+            </p>
+          )}
           <fieldset className="mb-3">
             <legend className="mb-1 text-xs font-semibold text-neutral-900">Paper</legend>
             <div className="flex gap-2">

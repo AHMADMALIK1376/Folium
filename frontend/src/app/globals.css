@@ -716,19 +716,6 @@
   user-select: none;
 }
 
-.folium-page-break::after {
-  content: "";
-  position: absolute;
-  top: var(--band-top);
-  height: var(--band-height);
-  left: -50vw;
-  right: -50vw;
-  background: var(--fo-canvas);
-  box-shadow:
-    inset 0 1px 0 var(--fo-line),
-    inset 0 -1px 0 var(--fo-line);
-}
-
 .folium-page.is-paginated {
   overflow-x: clip;
 }
@@ -743,9 +730,6 @@
   .folium-page-break {
     height: 0 !important;
     break-before: page;
-  }
-  .folium-page-break::after {
-    display: none;
   }
 }
 
@@ -875,5 +859,60 @@
   /* The printout's headers are the page's own margin boxes (headerFooterPrintCss). */
   .folium-hf {
     display: none;
+  }
+}
+
+/* Page view draws the paper itself, one sheet per page (PaperLayer), so the
+   canvas shows between pages and each page has its own shadow and, with
+   sections, its own size. The sheet behind them steps out of the way. */
+@media screen {
+  .folium-page.is-paginated {
+    background: transparent !important;
+    box-shadow: none !important;
+  }
+}
+
+.folium-paper-layer {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.folium-paper {
+  position: absolute;
+  left: 0;
+  width: 100%;
+  background: var(--fo-page);
+  box-shadow: var(--fo-shadow-page);
+}
+
+/* Sections (src/lib/editor/sectionLayout.ts): with more than one, the sheet is
+   as wide as the widest page and each block is placed in its section's
+   column by a decoration. */
+@media screen {
+  .folium-page.has-sections {
+    width: var(--folium-sheet-width) !important;
+    max-width: none;
+    padding-left: 0 !important;
+    padding-right: 0 !important;
+  }
+}
+
+/* A section break looks like a page break, a line heavier. */
+.folium-section-break::before,
+.folium-section-break::after {
+  border-top-style: double;
+  border-top-width: 3px;
+}
+
+@media print {
+  .folium-paper-layer {
+    display: none;
+  }
+  /* On paper each section prints on its own named page (sectionPrintCss),
+     which places its text itself. */
+  .folium-section-block {
+    left: auto !important;
+    width: auto !important;
   }
 }

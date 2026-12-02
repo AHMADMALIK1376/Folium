@@ -72,6 +72,11 @@ export const SLASH_COMMANDS: SlashCommand[] = [
     run: (editor) => editor.chain().focus().insertPageBreak().run(),
   },
   {
+    label: "Section break",
+    keywords: ["section", "landscape", "orientation", "margins"],
+    run: (editor) => editor.chain().focus().insertSectionBreak().run(),
+  },
+  {
     label: "Table",
     keywords: ["grid", "rows", "columns"],
     run: (editor) =>

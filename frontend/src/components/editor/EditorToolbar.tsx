@@ -89,12 +89,15 @@ export function EditorToolbar({
   documentId,
   pageSetup,
   onPageSetupChange,
+  pageSetupSection,
 }: {
   editor: Editor;
   documentId: string;
   /** Omitted in tests that only exercise the formatting buttons. */
   pageSetup?: PageSetup;
   onPageSetupChange?: (next: PageSetup) => void;
+  /** Which section the page setup is for, when there are several. */
+  pageSetupSection?: string;
 }) {
   const block = currentBlock(editor);
 
@@ -247,7 +250,7 @@ export function EditorToolbar({
         <InsertControls editor={editor} />
       </ToolbarGroup>
       {pageSetup && onPageSetupChange && (
-        <PageSetupControl setup={pageSetup} onChange={onPageSetupChange} />
+        <PageSetupControl setup={pageSetup} onChange={onPageSetupChange} section={pageSetupSection} />
       )}
       <ToolbarGroup label="More formatting" icon={<MoreHorizontalIcon />} closeOnPick>
         <ToolbarButton

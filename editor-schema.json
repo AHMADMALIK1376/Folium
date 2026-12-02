@@ -42,6 +42,7 @@
     "orderedList",
     "pageBreak",
     "paragraph",
+    "sectionBreak",
     "table",
     "tableCell",
     "tableHeader",

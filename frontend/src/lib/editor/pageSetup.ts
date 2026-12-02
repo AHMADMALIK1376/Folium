@@ -1,14 +1,10 @@
 /** How a document sits on paper.
  *
- * The honest limit first, because it shapes everything here: **a browser does
- * not paginate.** Word knows where page 2 begins because it lays text into
- * fixed-height boxes; a `contenteditable` is one continuous scroll. So this
- * gives a document a real page *width* and real margins, on screen and on
- * paper, and it does not give it page breaks you can see, repeating headers, or
- * "page 3 of 12". Those need a layout engine, not a stylesheet.
- *
- * What it does give is the thing that actually matters day to day: what you see
- * is the width you will print, so a line that fits on screen fits on the page.
+ * This gives a document a real page width and real margins, on screen and on
+ * paper: what you see is the width you will print. The pages themselves (where
+ * one ends and the next begins, "Page 3 of 9") are drawn in page view by the
+ * Pagination extension (pagination.ts), which measures against the height and
+ * margins set here.
  */
 
 export type PageSize = "a4" | "letter" | "legal";

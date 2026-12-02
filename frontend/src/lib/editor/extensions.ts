@@ -17,6 +17,7 @@ import StarterKit from "@tiptap/starter-kit";
 
 import { BookmarkMark } from "./bookmarks";
 import { FontSize } from "./fontSize";
+import { PageBreak } from "./pageBreak";
 import { TableOfContents } from "./tableOfContents";
 
 /** The protocols a link may use.
@@ -168,6 +169,9 @@ export function baseExtensions({ withHistory }: { withHistory: boolean }) {
     // Holds nothing: the entries are read out of the document every time it
     // renders, which is why it round-trips as a bare "<!-- toc -->" marker.
     TableOfContents,
+    // A new page starts after it. Like the contents list it holds nothing, so
+    // it round-trips through Markdown as a bare "<!-- pagebreak -->" marker.
+    PageBreak,
     TextAlign.configure({
       // Headings and paragraphs only. Alignment on a list item or a table cell
       // is a different question with its own answers, and this is wide enough.

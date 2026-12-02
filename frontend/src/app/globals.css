@@ -702,7 +702,7 @@
   }
 }
 
-/* SPIKE (#53): page breaks painted by the Pagination extension
+/* Page view: page breaks painted by the Pagination extension
    (src/lib/editor/pagination.ts). A widget is a transparent spacer as tall as
    the rest of its page plus the gap; ::after paints the gap between sheets in
    the canvas colour, wider than the sheet and clipped to it. A block's top
@@ -745,6 +745,55 @@
     break-before: page;
   }
   .folium-page-break::after {
+    display: none;
+  }
+}
+
+/* A manual page break (src/lib/editor/pageBreak.ts): a dashed line labelled
+   "Page break", in both views. Drawn from the page's own ink, because the page
+   stays white in dark mode and the interface's greys would vanish on it. */
+.folium-manual-break {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-block: 0.5em;
+  cursor: default;
+  user-select: none;
+}
+
+.folium-manual-break::before,
+.folium-manual-break::after {
+  content: "";
+  flex: 1;
+  border-top: 1.5px dashed color-mix(in srgb, var(--fo-page-ink) 25%, var(--fo-page));
+}
+
+.folium-manual-break-label {
+  font-family: var(--font-sans);
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: color-mix(in srgb, var(--fo-page-ink) 65%, var(--fo-page));
+}
+
+.folium-manual-break.ProseMirror-selectednode {
+  outline: 2px solid var(--fo-carmine-500);
+  outline-offset: 3px;
+  border-radius: 2px;
+}
+
+@media print {
+  /* On paper the break is the new page itself, not a line. */
+  .folium-manual-break {
+    height: 0;
+    margin: 0;
+    overflow: hidden;
+    break-after: page;
+  }
+  .folium-manual-break::before,
+  .folium-manual-break::after,
+  .folium-manual-break-label {
     display: none;
   }
 }

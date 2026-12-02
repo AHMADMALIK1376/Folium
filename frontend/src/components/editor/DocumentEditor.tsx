@@ -30,10 +30,12 @@ import { PublishedNote } from "@/components/editor/PublishedNote";
 import { FindReplaceBar } from "@/components/editor/FindReplaceBar";
 import { SidePanel, usePanel, type PanelId } from "@/components/editor/SidePanel";
 import {
+  pageDimensions,
   pageSetupCss,
   withDefaults,
   type PageSetup,
 } from "@/lib/editor/pageSetup";
+import { PageIndicator, switchView, useDocumentView, ViewToggle, type DocumentView } from "@/components/editor/PageView";
 import { HistoryDialog } from "@/components/editor/HistoryDialog";
 import { SaveStatus } from "@/components/editor/SaveStatus";
 import { ShortcutsDialog } from "@/components/editor/ShortcutsDialog";
@@ -50,7 +52,19 @@ import { useCollaboration } from "@/lib/collab/useCollaboration";
 import { CommentHighlights } from "@/lib/editor/commentHighlights";
 import { FindReplace } from "@/lib/editor/findReplace";
 import { baseExtensions } from "@/lib/editor/extensions";
+import { Pagination, type PageGeometry } from "@/lib/editor/pagination";
 import { useAutosave } from "@/lib/hooks/useAutosave";
+
+/** The sheet the pagination measures against, in CSS pixels. */
+function geometryOf(setup: PageSetup): PageGeometry {
+  const PX = 96;
+  return {
+    pageHeight: pageDimensions(setup).height * PX,
+    marginTop: setup.margins.top * PX,
+    marginBottom: setup.margins.bottom * PX,
+    gap: 24,
+  };
+}
 
 /** Whether the document itself may be changed.
  *
@@ -138,6 +152,9 @@ function DocumentEditorSurface({
     [schedule],
   );
 
+  // Page view or continuous, remembered per browser.
+  const { view, setView } = useDocumentView();
+
   const editor = useEditor({
     extensions: [
       // Shared with editorSchema.test.ts, which asserts this schema matches
@@ -154,6 +171,10 @@ function DocumentEditorSurface({
       // decorations and contributes no nodes or marks. Searching a document
       // must not be able to change it, and a decoration cannot.
       FindReplace,
+      // Page view. Decorations only, so it is outside baseExtensions too: the
+      // pages are drawn over the document and never stored in it. Starts with
+      // the sheet as loaded; changes reach it through setPagination below.
+      Pagination.configure({ ...geometryOf(pageSetup), enabled: view === "page" }),
       ...(collab.enabled && collab.doc
         ? [
             Collaboration.configure({ document: collab.doc }),
@@ -240,6 +261,23 @@ function DocumentEditorSurface({
     // overwritten by that save.
     editor.setEditable(editable, false);
   }, [editable, editor]);
+
+  // A new paper size, orientation or margins: measure the pages again.
+  useEffect(() => {
+    editor?.commands.setPagination({ geometry: geometryOf(pageSetup) });
+  }, [editor, pageSetup]);
+
+  // The stored view arrives after mount; the switch arrives from the status
+  // bar and the More menu. Either way the caret stays where it is on screen.
+  useEffect(() => {
+    if (editor) switchView(editor, view);
+  }, [editor, view]);
+
+  const changeView = (next: DocumentView) => {
+    setView(next);
+    // Back to the text, without scrolling to it: switchView keeps it in place.
+    editor?.commands.focus(null, { scrollIntoView: false });
+  };
 
   useEffect(() => {
     if (!collab.enabled || !collab.provider || !editor || !editable) return;
@@ -420,6 +458,9 @@ function DocumentEditorSurface({
               <MenuItem shortcut="Ctrl+F" onSelect={() => setFinding(true)}>
                 Find
               </MenuItem>
+              <MenuItem onSelect={() => changeView(view === "page" ? "continuous" : "page")}>
+                {view === "page" ? "Continuous view" : "Page view"}
+              </MenuItem>
               <MenuItem onSelect={() => setShowingShortcuts(true)}>Keyboard shortcuts</MenuItem>
               {/* Owners only: the backend answers 404 to anyone else. */}
               {document.permission === "owner" && (
@@ -509,7 +550,11 @@ function DocumentEditorSurface({
 
           {/* Screen shows the title in the top bar; print hides that, so the
               printed page needs a heading of its own. */}
-          <h1 className="hidden pt-6 text-2xl font-semibold text-page-ink print:block">{title}</h1>
+          {/* Not in page view, which prints exactly the pages on screen: a
+              heading above page one would push every page break down. */}
+          {view !== "page" && (
+            <h1 className="hidden pt-6 text-2xl font-semibold text-page-ink print:block">{title}</h1>
+          )}
 
           {/* The document's own page rules, injected rather than written in the
               stylesheet: they differ per document, and @page in particular cannot
@@ -524,7 +569,9 @@ function DocumentEditorSurface({
                 wider than the space left, and capping it there would print one
                 size and show another. On a phone the sheet fits the screen. */}
             <div className="relative flex justify-center px-6 py-6 lg:w-max lg:min-w-full print:block print:w-auto print:bg-transparent print:p-0">
-              <div className="folium-page bg-page shadow-page print:shadow-none">
+              <div
+                className={`folium-page bg-page shadow-page print:shadow-none${view === "page" ? " is-paginated" : ""}`}
+              >
                 <EditorContent editor={editor} />
               </div>
               {editor && editable && <SlashMenu editor={editor} />}
@@ -556,10 +603,13 @@ function DocumentEditorSurface({
       </div>
 
       {/* E1 status bar. */}
+      {/* Held at the foot of the window, so "Page 3 of 9" and the view switch
+          are there while scrolling rather than only at the document's end. */}
       <footer
         data-print-hide
-        className="flex flex-wrap items-center gap-x-4 gap-y-1 border-t border-line bg-paper px-4 py-1.5 text-small text-ink-600"
+        className="sticky bottom-0 z-10 flex flex-wrap items-center gap-x-4 gap-y-1 border-t border-line bg-paper px-4 py-1.5 text-small text-ink-600"
       >
+        <PageIndicator editor={editor} />
         <DocumentStats editor={editor} />
         {!editable && (
           <Chip variant="style">{document.permission === "comment" ? "Commenting" : "Viewing"}</Chip>
@@ -567,6 +617,8 @@ function DocumentEditorSurface({
         <span className="ml-auto">
           {pageSetup.size.toUpperCase()} · {pageSetup.orientation === "landscape" ? "Landscape" : "Portrait"}
         </span>
+        {/* On a phone the switch lives in the More menu instead. */}
+        <ViewToggle view={view} onChange={changeView} className="hidden md:flex" />
       </footer>
     </div>
   );

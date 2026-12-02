@@ -16,6 +16,10 @@ RULE_RE = re.compile(r"^(?:-{3,}|\*{3,}|_{3,})$")
 # stores nothing but "a contents list goes here", which is why a bare comment
 # carries all of it and the round trip is exact.
 TOC_RE = re.compile(r"^<!--\s*toc\s*-->$", re.IGNORECASE)
+# A manual page break. Markdown has no page, so it travels as a comment that
+# renders as nothing anywhere else and comes back as precisely itself: the node,
+# like the contents list, stores nothing but where it is.
+PAGE_BREAK_RE = re.compile(r"^<!--\s*pagebreak\s*-->$", re.IGNORECASE)
 # Checked before BULLET_RE, always: "- [ ] milk" also matches a bullet, whose
 # text would then be "[ ] milk" — a checklist quietly demoted to a list.
 TASK_RE = re.compile(r"^[-*]\s+\[([ xX])\]\s+(.*)$")
@@ -425,6 +429,12 @@ def markdown_to_doc(md: str) -> dict[str, Any]:
         if TOC_RE.match(line):
             close_list()
             content.append({"type": "tableOfContents"})
+            index += 1
+            continue
+
+        if PAGE_BREAK_RE.match(line):
+            close_list()
+            content.append({"type": "pageBreak"})
             index += 1
             continue
 
@@ -876,6 +886,9 @@ def doc_to_markdown(doc: dict[str, Any]) -> str:
             # every time it renders -- so a bare marker carries all of it and
             # comes back as precisely itself.
             chunks.append("<!-- toc -->")
+
+        elif kind == "pageBreak":
+            chunks.append("<!-- pagebreak -->")
 
         elif kind == "image":
             attrs = block.get("attrs")

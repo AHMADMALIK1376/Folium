@@ -44,6 +44,7 @@ const GROUPS: { heading: string; items: [string, string][] }[] = [
       ["Mod + Shift + 9", "Checklist"],
       ["Mod + Shift + B", "Quote"],
       ["Mod + Alt + C", "Code block"],
+      ["Mod + Enter", "Page break"],
       ["/", "Insert menu, on an empty line"],
     ],
   },

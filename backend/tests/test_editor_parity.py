@@ -31,6 +31,7 @@ NODE_SAMPLES: dict[str, dict] = {
     # It stores nothing: the entries are read out of the document each time it
     # renders. That is exactly why a bare marker round-trips it.
     "tableOfContents": {"type": "tableOfContents"},
+    "pageBreak": {"type": "pageBreak"},
     "paragraph": {"type": "paragraph", "attrs": {"textAlign": None}, "content": [{"type": "text", "text": "Body"}]},
     "heading": {
         "type": "heading",
@@ -410,6 +411,32 @@ def test_a_table_of_contents_round_trips_as_a_marker():
     # The marker markdown-toc already uses, so the file reads as ordinary
     # Markdown to the tools people have.
     assert "<!-- toc -->" in exported
+    assert markdown_to_doc(exported) == original
+
+
+def test_a_page_break_round_trips_as_a_marker():
+    original = {
+        "type": "doc",
+        "content": [
+            {
+                "type": "paragraph",
+                "attrs": {"textAlign": None},
+                "content": [{"type": "text", "text": "Page one"}],
+            },
+            {"type": "pageBreak"},
+            {
+                "type": "paragraph",
+                "attrs": {"textAlign": None},
+                "content": [{"type": "text", "text": "Page two"}],
+            },
+        ],
+    }
+
+    exported = doc_to_markdown(original)
+
+    # A comment, so the file reads as ordinary Markdown anywhere else and the
+    # break is invisible there rather than a stray symbol.
+    assert "<!-- pagebreak -->" in exported
     assert markdown_to_doc(exported) == original
 
 

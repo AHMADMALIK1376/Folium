@@ -67,6 +67,11 @@ export const SLASH_COMMANDS: SlashCommand[] = [
     run: (editor) => editor.chain().focus().setHorizontalRule().run(),
   },
   {
+    label: "Page break",
+    keywords: ["new page", "break", "page"],
+    run: (editor) => editor.chain().focus().insertPageBreak().run(),
+  },
+  {
     label: "Table",
     keywords: ["grid", "rows", "columns"],
     run: (editor) =>

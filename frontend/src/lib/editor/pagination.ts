@@ -30,6 +30,8 @@
  * breaks where the screen does rather than where Chrome would have chosen.
  */
 import { Extension } from "@tiptap/core";
+
+import { formatPageNumber, slotsHtml, variantsFor, type HeaderFooter } from "./headerFooter";
 import { Plugin, PluginKey, type EditorState } from "@tiptap/pm/state";
 import { Decoration, DecorationSet, type EditorView } from "@tiptap/pm/view";
 
@@ -70,6 +72,8 @@ export interface PaginationStats {
 export interface PaginationOptions extends PageGeometry {
   /** Page view on (true) or continuous view (false) to begin with. */
   enabled: boolean;
+  /** Headers and footers to begin with; setHeaderFooter changes them. */
+  headerFooter: HeaderFooter | null;
   splitLines: boolean;
   onLayout?: (stats: PaginationStats) => void;
 }
@@ -79,12 +83,27 @@ interface PaginationConfig {
   geometry: PageGeometry;
 }
 
+/** What a widget needs when it is drawn, which can change without the breaks
+ *  changing: the headers and footers, and the number of pages. One object for
+ *  the plugin's lifetime, updated in place, so a widget ProseMirror redraws on
+ *  its own (a paragraph re-rendered while typing) is drawn complete. */
+interface Live {
+  headerFooter: HeaderFooter | null;
+  pages: number;
+  geometry: PageGeometry;
+}
+
 interface PluginState extends PaginationConfig {
   breaks: PageBreak[];
   decorations: DecorationSet;
+  live: Live;
 }
 
-type Meta = { breaks?: PageBreak[]; config?: Partial<PaginationConfig> };
+type Meta = {
+  breaks?: PageBreak[];
+  config?: Partial<PaginationConfig>;
+  headerFooter?: HeaderFooter | null;
+};
 
 export const paginationKey = new PluginKey<PluginState>("pagination");
 
@@ -93,6 +112,8 @@ declare module "@tiptap/core" {
     pagination: {
       /** Page view on or off, and the sheet it measures against. */
       setPagination: (config: Partial<PaginationConfig>) => ReturnType;
+      /** The headers and footers drawn on each page. */
+      setHeaderFooter: (headerFooter: HeaderFooter | null) => ReturnType;
     };
   }
 }
@@ -120,7 +141,61 @@ export function pageAt(state: EditorState, pos: number): number | null {
   return page;
 }
 
-function widget(br: PageBreak, geometry: PageGeometry) {
+/** How far a header sits from the top edge of the page, or a footer from the
+ *  bottom: half an inch, as in Word, closer when the margin is too small for
+ *  that and a line of text. */
+export function edgeOffset(margin: number) {
+  return Math.min(48, Math.max(4, margin - 40));
+}
+
+/** Draws a widget: its height, the band between sheets, and the footer of the
+ *  page above it and the header of the page below. */
+function paint(el: HTMLElement, br: PageBreak, live: Live) {
+  const { geometry, headerFooter: hf } = live;
+  el.style.height = `${br.height}px`;
+  el.style.setProperty("--band-top", `${br.bandTop}px`);
+  el.style.setProperty("--band-height", `${geometry.gap}px`);
+  el.dataset.page = String(br.page);
+  const key = hf ? `${br.page}|${live.pages}|${br.bandTop}` : "";
+  if (el.dataset.painted === key && el.dataset.hf === String(hfVersion(hf))) return;
+  el.dataset.painted = key;
+  el.dataset.hf = String(hfVersion(hf));
+  el.replaceChildren();
+  if (!hf) return;
+  const total = String(live.pages);
+  const above = br.page - 1;
+  const footer = document.createElement("div");
+  const footVariant = variantsFor(hf, above).footer;
+  footer.className = "folium-hf folium-hf-footer";
+  footer.dataset.hfVariant = footVariant;
+  footer.dataset.hfPage = String(above);
+  footer.style.top = `${br.bandTop - edgeOffset(geometry.marginBottom)}px`;
+  footer.innerHTML = slotsHtml(hf[footVariant], formatPageNumber(hf.numbering.start + above - 1, hf.numbering.format), total);
+  const header = document.createElement("div");
+  const headVariant = variantsFor(hf, br.page).header;
+  header.className = "folium-hf folium-hf-header";
+  header.dataset.hfVariant = headVariant;
+  header.dataset.hfPage = String(br.page);
+  header.style.top = `${br.bandTop + geometry.gap + edgeOffset(geometry.marginTop)}px`;
+  header.innerHTML = slotsHtml(hf[headVariant], formatPageNumber(hf.numbering.start + br.page - 1, hf.numbering.format), total);
+  el.append(footer, header);
+}
+
+/** A cheap identity for a header-footer value, so a widget knows whether it is
+ *  drawn from the current one. */
+const versions = new WeakMap<HeaderFooter, number>();
+let nextVersion = 1;
+function hfVersion(hf: HeaderFooter | null) {
+  if (!hf) return 0;
+  let v = versions.get(hf);
+  if (!v) {
+    v = nextVersion++;
+    versions.set(hf, v);
+  }
+  return v;
+}
+
+function widget(br: PageBreak, live: Live) {
   return Decoration.widget(
     br.pos,
     () => {
@@ -128,26 +203,26 @@ function widget(br: PageBreak, geometry: PageGeometry) {
       el.className = br.inline ? "folium-page-break folium-page-break-inline" : "folium-page-break";
       el.contentEditable = "false";
       el.setAttribute("aria-hidden", "true");
-      el.dataset.page = String(br.page);
-      el.style.height = `${br.height}px`;
       if (br.collapse) el.style.setProperty("margin-top", `${-br.collapse}px`, "important");
-      el.style.setProperty("--band-top", `${br.bandTop}px`);
-      el.style.setProperty("--band-height", `${geometry.gap}px`);
+      paint(el, br, live);
       return el;
     },
     {
       side: -1,
       ignoreSelection: true,
       // No height in the key: a widget that only changes height is resized in
-      // place (syncHeights) rather than drawn again.
+      // place (syncWidgets) rather than drawn again.
       key: `pb-${br.page}-${br.pos}-${br.inline ? "i" : "b"}-${br.collapse}`,
       page: br.page,
+      // Clicks and double-clicks on a header or footer are the editor's
+      // business (opening it for editing), not ProseMirror's.
+      stopEvent: (event: Event) => event.type === "dblclick",
     },
   );
 }
 
-function decorate(state: EditorState, breaks: PageBreak[], geometry: PageGeometry) {
-  return DecorationSet.create(state.doc, breaks.map((br) => widget(br, geometry)));
+function decorate(state: EditorState, breaks: PageBreak[], live: Live) {
+  return DecorationSet.create(state.doc, breaks.map((br) => widget(br, live)));
 }
 
 /** Glyph box of a line (viewport) and the leading above and below it. */
@@ -386,18 +461,15 @@ function sameHeights(a: PageBreak[], b: PageBreak[]) {
   return a.every((x, i) => Math.abs(x.height - b[i].height) < 0.5);
 }
 
-/** Sizes the drawn widgets to `breaks`. Widgets keep their DOM across a height
- *  change (their key leaves height out), so this is what makes them right. */
-function syncHeights(root: HTMLElement, breaks: PageBreak[]) {
+/** Brings the drawn widgets up to date with `breaks` and the live config.
+ *  Widgets keep their DOM across a height change (their key leaves height
+ *  out), and across a change of headers or page count, so this is what makes
+ *  them right. */
+function syncWidgets(root: HTMLElement, breaks: PageBreak[], live: Live) {
   const byPage = new Map(breaks.map((br) => [String(br.page), br]));
   for (const el of root.querySelectorAll<HTMLElement>(".folium-page-break")) {
     const br = byPage.get(el.dataset.page ?? "");
-    if (!br) continue;
-    const height = `${br.height}px`;
-    if (el.style.height !== height) {
-      el.style.height = height;
-      el.style.setProperty("--band-top", `${br.bandTop}px`);
-    }
+    if (br) paint(el, br, live);
   }
 }
 
@@ -407,6 +479,7 @@ export const Pagination = Extension.create<PaginationOptions>({
   addOptions() {
     return {
       enabled: true,
+      headerFooter: null,
       pageHeight: 11.69 * 96,
       marginTop: 96,
       marginBottom: 96,
@@ -424,6 +497,12 @@ export const Pagination = Extension.create<PaginationOptions>({
           if (dispatch) dispatch(tr.setMeta(paginationKey, { config } satisfies Meta).setMeta("addToHistory", false));
           return true;
         },
+      setHeaderFooter:
+        (headerFooter) =>
+        ({ tr, dispatch }) => {
+          if (dispatch) dispatch(tr.setMeta(paginationKey, { headerFooter } satisfies Meta).setMeta("addToHistory", false));
+          return true;
+        },
     };
   },
 
@@ -433,31 +512,46 @@ export const Pagination = Extension.create<PaginationOptions>({
       new Plugin<PluginState>({
         key: paginationKey,
         state: {
-          init: () => ({
-            enabled: options.enabled,
-            geometry: {
+          init: () => {
+            const geometry = {
               pageHeight: options.pageHeight,
               marginTop: options.marginTop,
               marginBottom: options.marginBottom,
               gap: options.gap,
-            },
-            breaks: [],
-            decorations: DecorationSet.empty,
-          }),
+            };
+            return {
+              enabled: options.enabled,
+              geometry,
+              breaks: [],
+              decorations: DecorationSet.empty,
+              live: { headerFooter: options.headerFooter, pages: 1, geometry },
+            };
+          },
           apply(tr, value, _old, state) {
             const meta = tr.getMeta(paginationKey) as Meta | undefined;
             if (meta?.config) {
               // A new sheet or a change of view: start again from no breaks.
+              const geometry = meta.config.geometry ?? value.geometry;
+              value.live.geometry = geometry;
+              value.live.pages = 1;
               return {
                 enabled: meta.config.enabled ?? value.enabled,
-                geometry: meta.config.geometry ?? value.geometry,
+                geometry,
                 breaks: [],
                 decorations: DecorationSet.empty,
+                live: value.live,
               };
+            }
+            if (meta && "headerFooter" in meta) {
+              // Drawn in the margins, so nothing moves: the widgets are
+              // repainted (view update) and the breaks stay.
+              value.live.headerFooter = meta.headerFooter ?? null;
+              return { ...value };
             }
             if (meta?.breaks) {
               if (!value.enabled) return value;
-              return { ...value, breaks: meta.breaks, decorations: decorate(state, meta.breaks, value.geometry) };
+              value.live.pages = meta.breaks.length + 1;
+              return { ...value, breaks: meta.breaks, decorations: decorate(state, meta.breaks, value.live) };
             }
             if (!tr.docChanged) return value;
             // Until the next measurement, keep the old breaks where the edit moved them.
@@ -513,7 +607,7 @@ export const Pagination = Extension.create<PaginationOptions>({
                   br.height = breaks[i].height;
                   br.bandTop = breaks[i].bandTop;
                 });
-                syncHeights(root, current);
+                syncWidgets(root, current, plugin().live);
                 passes += 1;
                 if (passes < 3) schedule(force);
               } else {
@@ -522,7 +616,7 @@ export const Pagination = Extension.create<PaginationOptions>({
             } else {
               const t = performance.now();
               view.dispatch(view.state.tr.setMeta(paginationKey, { breaks } satisfies Meta).setMeta("addToHistory", false));
-              syncHeights(root, breaks);
+              syncWidgets(root, breaks, plugin().live);
               dispatchMs = performance.now() - t;
               passes += 1;
               if (passes < 3) schedule(force);
@@ -543,6 +637,10 @@ export const Pagination = Extension.create<PaginationOptions>({
             update: (_view, prevState) => {
               const before = paginationKey.getState(prevState);
               const now = plugin();
+              if (before !== now && before?.breaks === now.breaks && before?.enabled === now.enabled && before?.geometry === now.geometry) {
+                // Only the headers and footers changed.
+                syncWidgets(root, now.breaks, now.live);
+              }
               if (before?.enabled !== now.enabled || before?.geometry !== now.geometry) {
                 passes = 0;
                 lastHeight = -1;

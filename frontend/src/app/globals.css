@@ -797,3 +797,83 @@
     display: none;
   }
 }
+
+/* Headers and footers (src/lib/editor/headerFooter.ts), drawn in page view in
+   the margins: inside the page-break widgets between pages, and at the
+   sheet's own top and bottom for the first header and the last footer. Small
+   and in the page's own ink, like the page-break line, because the page stays
+   white in dark mode. */
+.folium-hf {
+  position: absolute;
+  left: 0;
+  right: 0;
+  display: flex;
+  gap: 16px;
+  min-height: 16px;
+  font-family: var(--font-sans);
+  font-size: 10.5px;
+  line-height: 16px;
+  color: color-mix(in srgb, var(--fo-page-ink) 65%, var(--fo-page));
+  pointer-events: auto;
+  cursor: default;
+  user-select: none;
+}
+
+.folium-hf > span {
+  flex: 1;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.folium-hf-center {
+  text-align: center;
+}
+
+.folium-hf-right {
+  text-align: right;
+}
+
+/* The widgets place a footer by where the page ends, so it hangs above that. */
+.folium-hf-footer:not(.folium-hf-edge) {
+  transform: translateY(-100%);
+}
+
+/* Somewhere to double-click, for anyone who may edit, even when it is empty. */
+.folium-page.can-edit-hf .folium-hf:hover {
+  outline: 1px dashed color-mix(in srgb, var(--fo-page-ink) 25%, var(--fo-page));
+  outline-offset: 4px;
+  border-radius: 2px;
+}
+
+/* While a header is open, the body steps back. */
+.folium-page.is-editing-hf .folium-prose > *,
+.folium-page.is-editing-hf .folium-hf {
+  opacity: 0.45;
+}
+
+.folium-hf-edit {
+  font-family: var(--font-sans);
+  font-size: 11px;
+  line-height: 16px;
+  color: var(--fo-page-ink);
+}
+
+.folium-hf-slot p {
+  margin: 0;
+}
+
+.folium-hf-field {
+  padding: 0 3px;
+  border-radius: 3px;
+  background: color-mix(in srgb, var(--fo-page-ink) 8%, var(--fo-page));
+  box-shadow: inset 0 -1px 0 color-mix(in srgb, var(--fo-page-ink) 25%, var(--fo-page));
+}
+
+@media print {
+  /* The printout's headers are the page's own margin boxes (headerFooterPrintCss). */
+  .folium-hf {
+    display: none;
+  }
+}

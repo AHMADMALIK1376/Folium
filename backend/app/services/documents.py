@@ -142,7 +142,7 @@ async def update_document(
     # application's defaults", which a content autosave must not do by omission.
     if "page_setup" in data.model_fields_set:
         document.page_setup = (
-            data.page_setup.model_dump() if data.page_setup is not None else None
+            data.page_setup.model_dump(exclude_none=True) if data.page_setup is not None else None
         )
 
     await db.commit()

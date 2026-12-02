@@ -74,7 +74,7 @@ vi.mock("@tiptap/react", () => ({
     isEmpty: true,
     // setPagination: page setup and the Page | Continuous view reach the
     // pagination through it.
-    commands: { setContent: vi.fn(), setPagination: vi.fn(), focus: vi.fn() },
+    commands: { setContent: vi.fn(), setPagination: vi.fn(), setHeaderFooter: vi.fn(), focus: vi.fn() },
     // The comments panel subscribes to selection changes through these and
     // dispatches its anchors through the view. A real editor always has one —
     // TipTap builds it in the Editor constructor — so the mock has one too,

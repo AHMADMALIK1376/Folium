@@ -4,33 +4,198 @@
 
 @custom-variant dark (&:is(.dark *));
 
+/* ---------------------------------------------------------------------------
+   Folium design tokens.
+
+   The source of truth is the Folium design system in Claude Design (built from
+   docs/product/Folium_Frontend_Specification.pdf, v1.1, §2). Every value below
+   is written once, as a --fo-* variable for light (:root) and dark (.dark), and
+   exposed to Tailwind under the names the app already used (carmine-*,
+   neutral-*) plus the new ones (mint-*, ink-*, canvas, paper, page, …).
+   globals.test.ts checks that every token has both themes and that the text
+   pairs keep 4.5:1.
+
+   Components never write a colour as hex: they use these utilities
+   (bg-carmine-500, text-ink-600, border-line, …) or the shadcn variables
+   further down, which point here.
+   ------------------------------------------------------------------------- */
+
+:root {
+  /* Brand. Carmine is the logo red. On white it measures 5.2:1 — an accent
+     colour for primary actions, links and focus, never body copy. */
+  --fo-carmine-50: #fdf2f2;
+  --fo-carmine-100: #fbe1e2;
+  --fo-carmine-500: #d41f26;
+  --fo-carmine-600: #b01a20;
+  --fo-carmine-700: #8c1419;
+  --fo-on-carmine: #ffffff;
+
+  /* AI. Mint means "Claude did or will do this" and is used for nothing else. */
+  --fo-mint-100: #e3f5f1;
+  --fo-mint-400: #95d9cd;
+  --fo-mint-700: #1f7a6c;
+  --fo-on-mint: #ffffff;
+
+  /* Ink and surfaces: warm greys, so the red reads as part of the same family. */
+  --fo-ink-900: #1f1a1a;
+  --fo-ink-600: #555050;
+  --fo-ink-400: #858080; /* 3.9:1 on white: placeholders and disabled only */
+  --fo-line: #e6e1e1;
+  --fo-canvas: #f7f6f5;
+  --fo-paper: #ffffff;
+  --fo-page: #ffffff;
+  /* Text on the page. The page is white in both themes, so is its ink. */
+  --fo-page-ink: #1f1a1a;
+
+  /* The full neutral ramp, kept because the app writes neutral-100…800 in
+     places the named tokens above don't cover. 500 stays at 5.5:1 on white:
+     it is the most used secondary-text colour in the app. */
+  --fo-neutral-100: #efecea;
+  --fo-neutral-300: #cfc9c9;
+  --fo-neutral-500: #6e6868;
+  --fo-neutral-700: #463f3f;
+  --fo-neutral-800: #332d2d;
+
+  /* States. Warning is 4.0:1 on white: icons and borders only, its text stays ink. */
+  --fo-success: #1f7a4d;
+  --fo-warning: #b86e12;
+  --fo-info: #2563a8;
+  --fo-suggest-add: #1f7a4d;
+  --fo-suggest-del: #b4352c;
+
+  --fo-shadow-page: 0 1px 3px rgba(0, 0, 0, 0.08), 0 8px 24px rgba(0, 0, 0, 0.06);
+  --fo-shadow-pop: 0 8px 28px rgba(16, 24, 20, 0.16);
+}
+
+.dark {
+  --fo-carmine-50: #2a1617;
+  --fo-carmine-100: #3a1b1d;
+  --fo-carmine-500: #f0565c;
+  --fo-carmine-600: #f37479;
+  --fo-carmine-700: #f69a9e;
+  /* White on the lighter dark-mode red is only 3.4:1, so text on red turns dark. */
+  --fo-on-carmine: #1f1a1a;
+
+  --fo-mint-100: #16302b;
+  --fo-mint-400: #95d9cd;
+  --fo-mint-700: #95d9cd;
+  --fo-on-mint: #1f1a1a;
+
+  --fo-ink-900: #eee9e9;
+  --fo-ink-600: #bdb6b6;
+  --fo-ink-400: #8f8888;
+  --fo-line: #3a3333;
+  --fo-canvas: #191515;
+  --fo-paper: #221d1d;
+  /* Pages stay white in dark mode; "Dark pages" is a later preference. */
+  --fo-page: #ffffff;
+  --fo-page-ink: #1f1a1a;
+
+  --fo-neutral-100: #2b2525;
+  --fo-neutral-300: #4a4343;
+  --fo-neutral-500: #a39c9c;
+  --fo-neutral-700: #d2cccc;
+  --fo-neutral-800: #e2dddd;
+
+  --fo-success: #5cc08f;
+  --fo-warning: #e3a14f;
+  --fo-info: #7fb0e6;
+  /* suggest-add and suggest-del keep their light values: suggestions sit on
+     the page, which is white in both themes. */
+
+  --fo-shadow-page: 0 1px 3px rgba(0, 0, 0, 0.4), 0 8px 24px rgba(0, 0, 0, 0.3);
+  --fo-shadow-pop: 0 8px 28px rgba(0, 0, 0, 0.5);
+}
+
+/* Tokens that point at other tokens. They are declared on .dark as well as
+   :root because a custom property's var() is worked out where it is declared:
+   declared on :root alone, .dark would inherit the light value. */
+:root,
+.dark {
+  --fo-neutral-50: var(--fo-canvas);
+  --fo-neutral-200: var(--fo-line);
+  --fo-neutral-400: var(--fo-ink-400);
+  --fo-neutral-600: var(--fo-ink-600);
+  --fo-neutral-900: var(--fo-ink-900);
+  --fo-danger: var(--fo-carmine-700);
+}
+
+@theme inline {
+  --color-carmine-50: var(--fo-carmine-50);
+  --color-carmine-100: var(--fo-carmine-100);
+  --color-carmine-500: var(--fo-carmine-500);
+  --color-carmine-600: var(--fo-carmine-600);
+  --color-carmine-700: var(--fo-carmine-700);
+  --color-on-carmine: var(--fo-on-carmine);
+
+  --color-mint-100: var(--fo-mint-100);
+  --color-mint-400: var(--fo-mint-400);
+  --color-mint-700: var(--fo-mint-700);
+  --color-on-mint: var(--fo-on-mint);
+
+  --color-ink-900: var(--fo-ink-900);
+  --color-ink-600: var(--fo-ink-600);
+  --color-ink-400: var(--fo-ink-400);
+  --color-line: var(--fo-line);
+  --color-canvas: var(--fo-canvas);
+  --color-paper: var(--fo-paper);
+  --color-page: var(--fo-page);
+  --color-page-ink: var(--fo-page-ink);
+
+  --color-neutral-50: var(--fo-neutral-50);
+  --color-neutral-100: var(--fo-neutral-100);
+  --color-neutral-200: var(--fo-neutral-200);
+  --color-neutral-300: var(--fo-neutral-300);
+  --color-neutral-400: var(--fo-neutral-400);
+  --color-neutral-500: var(--fo-neutral-500);
+  --color-neutral-600: var(--fo-neutral-600);
+  --color-neutral-700: var(--fo-neutral-700);
+  --color-neutral-800: var(--fo-neutral-800);
+  --color-neutral-900: var(--fo-neutral-900);
+
+  --color-success: var(--fo-success);
+  --color-warning: var(--fo-warning);
+  --color-danger: var(--fo-danger);
+  --color-info: var(--fo-info);
+  --color-suggest-add: var(--fo-suggest-add);
+  --color-suggest-del: var(--fo-suggest-del);
+
+  --shadow-page: var(--fo-shadow-page);
+  --shadow-pop: var(--fo-shadow-pop);
+}
+
 @theme {
-  /* Brand. Carmine on white measures about 5.2:1 — passes WCAG AA for
-     normal text, fails AAA. It is an accent colour, never body copy. */
-  --color-carmine-50: #fdf2f2;
-  --color-carmine-500: #d41f26;
-  --color-carmine-600: #b01a20;
-  --color-carmine-700: #8c1419;
+  /* Interface type scale (Frontend Specification §2.2): text-display … text-micro. */
+  --text-display: 28px;
+  --text-display--line-height: 34px;
+  --text-display--font-weight: 700;
+  --text-title: 18px;
+  --text-title--line-height: 24px;
+  --text-title--font-weight: 650;
+  --text-heading: 14px;
+  --text-heading--line-height: 20px;
+  --text-heading--font-weight: 600;
+  --text-body: 14px;
+  --text-body--line-height: 20px;
+  --text-small: 12.5px;
+  --text-small--line-height: 18px;
+  --text-micro: 11px;
+  --text-micro--line-height: 14px;
+  --text-micro--font-weight: 600;
 
-  /* Neutrals are structure, not brand. Without them there is no way to
-     express text hierarchy, borders, or disabled states. */
-  --color-neutral-50: #fafafa;
-  --color-neutral-200: #e4e4e7;
-  --color-neutral-500: #71717a;
-  --color-neutral-900: #18181b;
-
-  --radius: 0.5rem;
+  /* Documents default to Source Serif 4 (loaded when new-document styles land,
+     M3.1); until then the stack falls back to Georgia, as the font menu does. */
+  --font-serif: "Source Serif 4", Georgia, "Times New Roman", serif;
+  --font-mono: ui-monospace, "Cascadia Code", monospace;
 }
 
 @layer base {
   * {
-    border-color: var(--color-neutral-200);
+    border-color: var(--color-line);
     @apply border-border outline-ring/50;
   }
 
   body {
-    background-color: var(--color-neutral-50);
-    color: var(--color-neutral-900);
     -webkit-font-smoothing: antialiased;
     @apply bg-background text-foreground;
   }
@@ -79,83 +244,56 @@
   --color-card: var(--card);
   --color-foreground: var(--foreground);
   --color-background: var(--background);
-  --radius-sm: calc(var(--radius) * 0.6);
-  --radius-md: calc(var(--radius) * 0.8);
-  --radius-lg: var(--radius);
+  /* Corners (Frontend Specification §2.3): sm 6, md 8, lg 12. */
+  --radius-sm: 6px;
+  --radius-md: 8px;
+  --radius-lg: 12px;
   --radius-xl: calc(var(--radius) * 1.4);
   --radius-2xl: calc(var(--radius) * 1.8);
   --radius-3xl: calc(var(--radius) * 2.2);
   --radius-4xl: calc(var(--radius) * 2.6);
+  --radius-pill: 999px;
 }
 
-:root {
-  --background: oklch(1 0 0);
-  --foreground: oklch(0.145 0 0);
-  --card: oklch(1 0 0);
-  --card-foreground: oklch(0.145 0 0);
-  --popover: oklch(1 0 0);
-  --popover-foreground: oklch(0.145 0 0);
-  --primary: oklch(0.205 0 0);
-  --primary-foreground: oklch(0.985 0 0);
-  --secondary: oklch(0.97 0 0);
-  --secondary-foreground: oklch(0.205 0 0);
-  --muted: oklch(0.97 0 0);
-  --muted-foreground: oklch(0.556 0 0);
-  --accent: oklch(0.97 0 0);
-  --accent-foreground: oklch(0.205 0 0);
-  --destructive: var(--color-carmine-700);
-  --border: oklch(0.922 0 0);
-  --input: oklch(0.922 0 0);
-  --ring: var(--color-carmine-500);
-  --chart-1: oklch(0.87 0 0);
-  --chart-2: oklch(0.556 0 0);
-  --chart-3: oklch(0.439 0 0);
-  --chart-4: oklch(0.371 0 0);
-  --chart-5: oklch(0.269 0 0);
-  --radius: 0.625rem;
-  --sidebar: oklch(0.985 0 0);
-  --sidebar-foreground: oklch(0.145 0 0);
-  --sidebar-primary: oklch(0.205 0 0);
-  --sidebar-primary-foreground: oklch(0.985 0 0);
-  --sidebar-accent: oklch(0.97 0 0);
-  --sidebar-accent-foreground: oklch(0.205 0 0);
-  --sidebar-border: oklch(0.922 0 0);
-  --sidebar-ring: oklch(0.708 0 0);
-}
-
+/* shadcn's variables, pointed at the Folium tokens so its components follow
+   the same palette in both themes. The app background is the canvas; cards,
+   popovers and inputs sit on paper. */
+:root,
 .dark {
-  --background: oklch(0.145 0 0);
-  --foreground: oklch(0.985 0 0);
-  --card: oklch(0.205 0 0);
-  --card-foreground: oklch(0.985 0 0);
-  --popover: oklch(0.205 0 0);
-  --popover-foreground: oklch(0.985 0 0);
-  --primary: oklch(0.922 0 0);
-  --primary-foreground: oklch(0.205 0 0);
-  --secondary: oklch(0.269 0 0);
-  --secondary-foreground: oklch(0.985 0 0);
-  --muted: oklch(0.269 0 0);
-  --muted-foreground: oklch(0.708 0 0);
-  --accent: oklch(0.269 0 0);
-  --accent-foreground: oklch(0.985 0 0);
-  --destructive: var(--color-carmine-700);
-  --border: oklch(1 0 0 / 10%);
-  --input: oklch(1 0 0 / 15%);
-  --ring: var(--color-carmine-500);
-  --chart-1: oklch(0.87 0 0);
-  --chart-2: oklch(0.556 0 0);
-  --chart-3: oklch(0.439 0 0);
-  --chart-4: oklch(0.371 0 0);
-  --chart-5: oklch(0.269 0 0);
-  --sidebar: oklch(0.205 0 0);
-  --sidebar-foreground: oklch(0.985 0 0);
-  --sidebar-primary: oklch(0.488 0.243 264.376);
-  --sidebar-primary-foreground: oklch(0.985 0 0);
-  --sidebar-accent: oklch(0.269 0 0);
-  --sidebar-accent-foreground: oklch(0.985 0 0);
-  --sidebar-border: oklch(1 0 0 / 10%);
-  --sidebar-ring: oklch(0.556 0 0);
+  --background: var(--fo-canvas);
+  --foreground: var(--fo-ink-900);
+  --card: var(--fo-paper);
+  --card-foreground: var(--fo-ink-900);
+  --popover: var(--fo-paper);
+  --popover-foreground: var(--fo-ink-900);
+  --primary: var(--fo-carmine-500);
+  --primary-foreground: var(--fo-on-carmine);
+  --secondary: var(--fo-neutral-100);
+  --secondary-foreground: var(--fo-ink-900);
+  --muted: var(--fo-neutral-100);
+  --muted-foreground: var(--fo-neutral-500);
+  --accent: var(--fo-carmine-50);
+  --accent-foreground: var(--fo-ink-900);
+  --destructive: var(--fo-carmine-700);
+  --border: var(--fo-line);
+  --input: var(--fo-line);
+  --ring: var(--fo-carmine-500);
+  --chart-1: var(--fo-carmine-500);
+  --chart-2: var(--fo-mint-700);
+  --chart-3: var(--fo-info);
+  --chart-4: var(--fo-warning);
+  --chart-5: var(--fo-neutral-500);
+  --radius: 0.75rem;
+  --sidebar: var(--fo-paper);
+  --sidebar-foreground: var(--fo-ink-900);
+  --sidebar-primary: var(--fo-carmine-500);
+  --sidebar-primary-foreground: var(--fo-on-carmine);
+  --sidebar-accent: var(--fo-carmine-50);
+  --sidebar-accent-foreground: var(--fo-ink-900);
+  --sidebar-border: var(--fo-line);
+  --sidebar-ring: var(--fo-carmine-500);
 }
+
 /* Editor content.
    The project has no typography plugin, and adding one for six elements would
    be a dependency for nothing: TipTap emits plain h1/h2/p/ul/ol/li/strong/em,
@@ -167,7 +305,7 @@
      run to 1500px lines — technically more space, considerably harder to read. */
   max-width: 78ch;
   margin-inline: auto;
-  color: var(--color-neutral-900);
+  color: var(--color-page-ink);
   font-size: 1rem;
   line-height: 1.7;
 }

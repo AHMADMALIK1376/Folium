@@ -193,6 +193,6 @@ B.append(table(["Risk", "Likelihood", "Impact", "What we do"], [
     ["Free hosting limits (sleep, timeouts)", lvl("High"), lvl("Medium"), "Upgrade Render before beta; Supabase usage alerts"]], ["30%", "12%", "11%", "47%"]))
 
 B.append("<h2>10 Change log</h2>" + table(["Version", "Date", "Change"], [
-    ["1.0", "2 Dec 2026", "First plan after Phase 22: V1 milestones M1–M11, V2/V3 outline"], ["1.1", "2 Dec 2026", "All four documents restyled in Folium carmine with the real logo; mint replaces violet as the AI colour"]], ["14%", "18%", "68%"]))
+    ["1.0", "2 Dec 2026", "First plan after Phase 22: V1 milestones M1–M11, V2/V3 outline"], ["1.1", "2 Dec 2026", "All four documents restyled in Folium carmine with the real logo; mint replaces violet as the AI colour"], ["1.1", "2 Dec 2026", "Correction: Folium has one logo (the white leaf on carmine); mint is the AI colour on its own, not taken from a logo"]], ["14%", "18%", "68%"]))
 
 write("dev", "Folium Development Plan", "".join(B))

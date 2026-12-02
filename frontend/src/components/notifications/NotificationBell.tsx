@@ -224,7 +224,7 @@ export function NotificationBell() {
         <div
           role="menu"
           aria-label="Notifications"
-          className="absolute right-0 z-50 mt-2 w-[min(20rem,calc(100vw-2rem))] rounded-lg border border-neutral-200 bg-white p-2 shadow-lg"
+          className="absolute right-0 z-50 mt-2 w-[min(20rem,calc(100vw-2rem))] rounded-lg border border-neutral-200 bg-paper p-2 shadow-lg"
         >
           <div className="mb-1 flex items-center justify-between gap-2 px-1">
             <span className="text-xs font-medium text-neutral-500">Notifications</span>

@@ -35,7 +35,7 @@ function MarginPreview({ margins }: { margins: Margins }) {
   return (
     <span
       aria-hidden="true"
-      className="relative block h-8 w-6 shrink-0 border border-neutral-400 bg-white"
+      className="relative block h-8 w-6 shrink-0 border border-neutral-400 bg-page"
     >
       <span
         className="absolute border border-dashed border-neutral-400"
@@ -109,7 +109,7 @@ export function PageSetupControl({
         <PopoverPrimitive.Content
           sideOffset={6}
           align="start"
-          className="z-50 w-72 rounded-lg border border-neutral-200 bg-white p-3 shadow-lg"
+          className="z-50 w-72 rounded-lg border border-neutral-200 bg-paper p-3 shadow-lg"
         >
           <fieldset className="mb-3">
             <legend className="mb-1 text-xs font-semibold text-neutral-900">Paper</legend>
@@ -122,7 +122,7 @@ export function PageSetupControl({
                   onChange={(event) =>
                     onChange({ ...setup, size: event.target.value as PageSize })
                   }
-                  className="h-7 w-full rounded-md border border-neutral-200 bg-white px-1.5 text-xs text-neutral-700 focus-visible:ring-2 focus-visible:ring-carmine-500 focus-visible:outline-none"
+                  className="h-7 w-full rounded-md border border-neutral-200 bg-paper px-1.5 text-xs text-neutral-700 focus-visible:ring-2 focus-visible:ring-carmine-500 focus-visible:outline-none"
                 >
                   {Object.entries(PAGE_SIZE_LABELS).map(([value, label]) => (
                     <option key={value} value={value}>
@@ -142,7 +142,7 @@ export function PageSetupControl({
                       orientation: event.target.value as Orientation,
                     })
                   }
-                  className="h-7 w-full rounded-md border border-neutral-200 bg-white px-1.5 text-xs text-neutral-700 focus-visible:ring-2 focus-visible:ring-carmine-500 focus-visible:outline-none"
+                  className="h-7 w-full rounded-md border border-neutral-200 bg-paper px-1.5 text-xs text-neutral-700 focus-visible:ring-2 focus-visible:ring-carmine-500 focus-visible:outline-none"
                 >
                   <option value="portrait">Portrait</option>
                   <option value="landscape">Landscape</option>

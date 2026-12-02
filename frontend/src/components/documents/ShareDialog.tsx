@@ -159,7 +159,7 @@ export function ShareDialog({ documentId }: { documentId: string }) {
                       ),
                     )
                   }
-                  className="rounded-md border border-neutral-200 bg-white px-2 py-1 text-sm text-neutral-700"
+                  className="rounded-md border border-neutral-200 bg-paper px-2 py-1 text-sm text-neutral-700"
                 >
                   {/* A level this dialog cannot grant still has to be shown, or
                       the select would silently misreport their access. */}
@@ -224,7 +224,7 @@ export function ShareDialog({ documentId }: { documentId: string }) {
                 onChange={(event) =>
                   setPermission(event.target.value as GrantablePermission)
                 }
-                className="min-w-0 flex-1 rounded-md border border-neutral-200 bg-white px-2 py-1.5 text-sm text-neutral-700 sm:flex-none"
+                className="min-w-0 flex-1 rounded-md border border-neutral-200 bg-paper px-2 py-1.5 text-sm text-neutral-700 sm:flex-none"
               >
                 {GRANTABLE.map((value) => (
                   <option key={value} value={value}>

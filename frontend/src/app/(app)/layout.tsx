@@ -32,7 +32,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
           must not paint the previous session's documents. */}
       <StaleSessionGuard />
       <DataNoticeBanner />
-      <header className="border-b border-neutral-200 bg-white">
+      <header className="border-b border-neutral-200 bg-paper">
         <div className="mx-auto flex max-w-[1600px] items-center justify-between px-6 py-3">
           <Link href="/dashboard" className="rounded-sm hover:opacity-80">
             <Logo size="sm" />

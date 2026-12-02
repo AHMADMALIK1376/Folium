@@ -14,7 +14,7 @@ export function DocumentCard({
   // they ran 26px past the edge and made the whole page pan sideways. Measured
   // rather than guessed — e2e/mobile.spec.ts asserts it.
   return (
-    <li className="flex flex-col gap-2 rounded-lg border border-neutral-200 bg-white p-4 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
+    <li className="flex flex-col gap-2 rounded-lg border border-neutral-200 bg-paper p-4 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
       <div className="min-w-0">
         {/* The editor arrives in 2C-ii; the link is correct now and will
             resolve then. */}

@@ -89,8 +89,8 @@ function FolderLink({
       className={cn(
         "flex items-center justify-between gap-2 rounded-md px-3 py-1.5 text-sm transition-colors",
         active
-          ? "bg-white font-medium text-carmine-700 shadow-sm"
-          : "text-neutral-600 hover:bg-white hover:text-neutral-900",
+          ? "bg-paper font-medium text-carmine-700 shadow-sm"
+          : "text-neutral-600 hover:bg-paper hover:text-neutral-900",
         muted && !active && "text-neutral-500",
       )}
     >

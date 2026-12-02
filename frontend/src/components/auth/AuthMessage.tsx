@@ -20,7 +20,7 @@ export function AuthMessage({
         "mb-4 flex items-start gap-2 rounded-md border p-3 text-sm",
         kind === "error"
           ? "border-carmine-500/30 bg-carmine-50 text-carmine-700"
-          : "border-neutral-200 bg-white text-neutral-900",
+          : "border-neutral-200 bg-paper text-neutral-900",
       )}
     >
       <span aria-hidden="true" className="mt-px font-semibold">

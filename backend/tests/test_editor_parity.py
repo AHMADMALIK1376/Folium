@@ -32,6 +32,14 @@ NODE_SAMPLES: dict[str, dict] = {
     # renders. That is exactly why a bare marker round-trips it.
     "tableOfContents": {"type": "tableOfContents"},
     "pageBreak": {"type": "pageBreak"},
+    "sectionBreak": {
+        "type": "sectionBreak",
+        "attrs": {
+            "size": "letter",
+            "orientation": "landscape",
+            "margins": {"top": 0.5, "right": 0.75, "bottom": 1, "left": 1.25},
+        },
+    },
     "paragraph": {"type": "paragraph", "attrs": {"textAlign": None}, "content": [{"type": "text", "text": "Body"}]},
     "heading": {
         "type": "heading",
@@ -438,6 +446,34 @@ def test_a_page_break_round_trips_as_a_marker():
     # break is invisible there rather than a stray symbol.
     assert "<!-- pagebreak -->" in exported
     assert markdown_to_doc(exported) == original
+
+
+def test_a_section_break_round_trips_with_its_setup():
+    original = {
+        "type": "doc",
+        "content": [
+            {"type": "paragraph", "attrs": {"textAlign": None}, "content": [{"type": "text", "text": "Report"}]},
+            {
+                "type": "sectionBreak",
+                "attrs": {
+                    "size": "a4",
+                    "orientation": "landscape",
+                    "margins": {"top": 1, "right": 0.5, "bottom": 1, "left": 0.5},
+                },
+            },
+            {"type": "paragraph", "attrs": {"textAlign": None}, "content": [{"type": "text", "text": "Wide table"}]},
+        ],
+    }
+
+    exported = doc_to_markdown(original)
+
+    assert "<!-- section: a4 landscape 1 0.5 1 0.5 -->" in exported
+    assert markdown_to_doc(exported) == original
+
+
+def test_a_section_marker_out_of_bounds_is_clamped():
+    doc = markdown_to_doc("<!-- section: letter portrait 9 0 1 1 -->")
+    assert doc["content"][0]["attrs"]["margins"] == {"top": 3, "right": 0, "bottom": 1, "left": 1}
 
 
 def test_a_link_can_also_be_bold():

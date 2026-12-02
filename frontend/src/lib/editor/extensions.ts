@@ -18,6 +18,7 @@ import StarterKit from "@tiptap/starter-kit";
 import { BookmarkMark } from "./bookmarks";
 import { FontSize } from "./fontSize";
 import { PageBreak } from "./pageBreak";
+import { SectionBreak } from "./sectionBreak";
 import { TableOfContents } from "./tableOfContents";
 
 /** The protocols a link may use.
@@ -172,6 +173,9 @@ export function baseExtensions({ withHistory }: { withHistory: boolean }) {
     // A new page starts after it. Like the contents list it holds nothing, so
     // it round-trips through Markdown as a bare "<!-- pagebreak -->" marker.
     PageBreak,
+    // A new page and a new section with its own paper and margins, which the
+    // break carries. Markdown spells it "<!-- section: a4 landscape 1 1 1 1 -->".
+    SectionBreak,
     TextAlign.configure({
       // Headings and paragraphs only. Alignment on a list item or a table cell
       // is a different question with its own answers, and this is wide enough.

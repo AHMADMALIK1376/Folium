@@ -1,5 +1,6 @@
 "use client";
 
+import { FileTextIcon, StarIcon, Trash2Icon } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
 
@@ -14,9 +15,9 @@ import { cn } from "@/lib/utils";
  * find rather than the app more capable.
  */
 const LINKS = [
-  { href: "/dashboard", label: "Documents" },
-  { href: "/starred", label: "Starred" },
-  { href: "/trash", label: "Trash" },
+  { href: "/dashboard", label: "Documents", icon: FileTextIcon },
+  { href: "/starred", label: "Starred", icon: StarIcon },
+  { href: "/trash", label: "Trash", icon: Trash2Icon },
 ];
 
 export function Sidebar({ folders }: { folders: Folder[] }) {
@@ -30,7 +31,7 @@ export function Sidebar({ folders }: { folders: Folder[] }) {
     // data-print-hide: printing is PDF export, and navigation is not part of
     // the document. The sidebar arrived after print support and was missed
     // (#45), so every PDF carried it in a column beside a squeezed document.
-    <nav aria-label="Sections" className="shrink-0 sm:w-44" data-print-hide>
+    <nav aria-label="Sections" className="shrink-0 sm:w-52" data-print-hide>
       <ul className="flex gap-1 sm:flex-col">
         {LINKS.map((link) => {
           const active =
@@ -53,12 +54,13 @@ export function Sidebar({ folders }: { folders: Folder[] }) {
                 // information, and a screen reader has no other way to learn it.
                 aria-current={active ? "page" : undefined}
                 className={cn(
-                  "block rounded-md px-3 py-2 text-sm transition-colors",
+                  "flex items-center gap-2.5 rounded-md px-3 py-2 text-body transition-colors",
                   active
-                    ? "bg-paper font-medium text-carmine-700 shadow-sm"
-                    : "text-neutral-600 hover:bg-paper hover:text-neutral-900",
+                    ? "bg-carmine-100 font-semibold text-carmine-700"
+                    : "text-ink-600 hover:bg-carmine-50 hover:text-ink-900",
                 )}
               >
+                <link.icon className="size-4 shrink-0" aria-hidden />
                 {link.label}
               </Link>
             </li>

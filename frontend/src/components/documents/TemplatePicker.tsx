@@ -16,7 +16,7 @@ import {
 import { apiFetch } from "@/lib/api/client";
 import { duplicateDocument } from "@/lib/api/documents";
 import type { DocumentDetail, DocumentListItem } from "@/lib/api/types";
-import { BUILT_IN_TEMPLATES } from "@/lib/editor/templates";
+import { BUILT_IN_TEMPLATES, type BuiltInTemplate } from "@/lib/editor/templates";
 
 /** Start a document from something that already exists.
  *
@@ -24,9 +24,10 @@ import { BUILT_IN_TEMPLATES } from "@/lib/editor/templates";
  * difference does not matter: the built-in templates are content defined in the
  * app, and their own are real documents with a flag on them.
  */
-export function TemplatePicker({ templates }: { templates: DocumentListItem[] }) {
+/** Creating a document from a template, shared by this dialog and the
+ *  template strip on Home. */
+export function useCreateFromTemplate(onCreated?: () => void) {
   const router = useRouter();
-  const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<unknown>(null);
 
@@ -35,7 +36,7 @@ export function TemplatePicker({ templates }: { templates: DocumentListItem[] })
     setBusy(key);
     try {
       const created = await create();
-      setOpen(false);
+      onCreated?.();
       // Straight into the new document rather than back to a list it is now
       // sitting in: someone who picked a template wants to start writing.
       router.push(`/documents/${created.id}`);
@@ -45,6 +46,25 @@ export function TemplatePicker({ templates }: { templates: DocumentListItem[] })
       setBusy(null);
     }
   };
+
+  const fromBuiltIn = (template: BuiltInTemplate) =>
+    go(template.key, () =>
+      apiFetch<DocumentDetail>("/api/v1/documents", {
+        method: "POST",
+        body: JSON.stringify({ title: template.title, content: template.content }),
+      }),
+    );
+
+  // as_copy=false: a template becomes a document under its own name, not "Copy of".
+  const fromOwn = (template: DocumentListItem) =>
+    go(template.id, () => duplicateDocument(template.id, false));
+
+  return { busy, error, fromBuiltIn, fromOwn };
+}
+
+export function TemplatePicker({ templates }: { templates: DocumentListItem[] }) {
+  const [open, setOpen] = useState(false);
+  const { busy, error, fromBuiltIn, fromOwn } = useCreateFromTemplate(() => setOpen(false));
 
   return (
     <Dialog open={open} onOpenChange={setOpen}>
@@ -76,11 +96,7 @@ export function TemplatePicker({ templates }: { templates: DocumentListItem[] })
                     <button
                       type="button"
                       disabled={busy !== null}
-                      onClick={() =>
-                        // as_copy=false: a template becomes a document under
-                        // its own name, not "Copy of".
-                        go(template.id, () => duplicateDocument(template.id, false))
-                      }
+                      onClick={() => fromOwn(template)}
                       className="block w-full truncate rounded-lg border border-neutral-200 px-3 py-2 text-left text-sm hover:border-carmine-500 disabled:opacity-50"
                     >
                       {busy === template.id ? "Creating…" : template.title}
@@ -101,17 +117,7 @@ export function TemplatePicker({ templates }: { templates: DocumentListItem[] })
                   <button
                     type="button"
                     disabled={busy !== null}
-                    onClick={() =>
-                      go(template.key, () =>
-                        apiFetch<DocumentDetail>("/api/v1/documents", {
-                          method: "POST",
-                          body: JSON.stringify({
-                            title: template.title,
-                            content: template.content,
-                          }),
-                        }),
-                      )
-                    }
+                    onClick={() => fromBuiltIn(template)}
                     className="block w-full rounded-lg border border-neutral-200 px-3 py-2 text-left hover:border-carmine-500 disabled:opacity-50"
                   >
                     <span className="block truncate text-sm text-neutral-900">

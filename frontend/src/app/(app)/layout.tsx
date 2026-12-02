@@ -27,20 +27,20 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   }
 
   return (
-    <div className="min-h-screen bg-neutral-50">
+    <div className="min-h-screen bg-canvas">
       {/* One guard for every page behind the auth boundary: a bfcache restore
           must not paint the previous session's documents. */}
       <StaleSessionGuard />
       <DataNoticeBanner />
-      <header className="border-b border-neutral-200 bg-paper">
-        <div className="mx-auto flex max-w-[1600px] items-center justify-between px-6 py-3">
+      <header className="border-b border-line bg-paper">
+        <div className="mx-auto flex h-14 max-w-[1600px] items-center justify-between px-6">
           <Link href="/dashboard" className="rounded-sm hover:opacity-80">
             <Logo size="sm" />
           </Link>
           <div className="flex items-center gap-4">
             {/* Before the account link, because it is the thing that changes. */}
             <NotificationBell />
-            <Link href="/account" className="text-sm text-neutral-500 hover:text-carmine-500">
+            <Link href="/account" className="text-body text-ink-600 hover:text-carmine-700">
               Account
             </Link>
             <SignOutButton />

@@ -24,12 +24,22 @@ import { lossyWarning } from "@/lib/editor/lossy";
 export function ExportDialog({
   documentId,
   content,
+  open: openProp,
+  onOpenChange,
+  trigger,
 }: {
   documentId: string;
   /** The document as it stands, for warning about formatting Markdown drops. */
   content?: unknown;
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
+  /** Replaces the default button; null for none (opened from a menu). */
+  trigger?: React.ReactElement | null;
 }) {
-  const [open, setOpen] = useState(false);
+  const [ownOpen, setOwnOpen] = useState(false);
+  // Controlled when opened from a menu (the editor's More menu), else its own.
+  const open = openProp ?? ownOpen;
+  const setOpen = onOpenChange ?? setOwnOpen;
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<unknown>(null);
 
@@ -73,11 +83,15 @@ export function ExportDialog({
 
   return (
     <Dialog open={open} onOpenChange={setOpen}>
-      <DialogTrigger asChild>
-        <Button variant="outline" size="sm">
-          Export
-        </Button>
-      </DialogTrigger>
+      {trigger !== null && (
+        <DialogTrigger asChild>
+          {trigger ?? (
+            <Button variant="outline" size="sm">
+              Export
+            </Button>
+          )}
+        </DialogTrigger>
+      )}
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
           <DialogTitle>Export this document</DialogTitle>

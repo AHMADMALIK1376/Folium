@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 
 import { signUp, uniqueEmail } from "./support/auth";
+import { documentAction, tool } from "./support/editor";
 
 async function openNewDocument(page: Page) {
   await page.getByRole("button", { name: /new document/i }).click();
@@ -170,7 +171,7 @@ test("change case cycles the selection", async ({ page }) => {
 
   await body(page).click();
   await page.keyboard.press("Control+a");
-  await page.getByRole("button", { name: /change case/i }).click();
+  await (await tool(page, "Change case")).click();
 
   // Title Case leaves the small words alone, except first and last — the naive
   // version gives "The Rise And Fall Of The Roman Empire".
@@ -200,7 +201,7 @@ test("a viewer gets find and no replace", async ({ page, browser }) => {
   // Opened with the button rather than the shortcut, which is both what a
   // viewer would actually reach for and the only discoverable way in: Ctrl+F is
   // the browser's shortcut being taken over, and nobody guesses that.
-  await viewer.getByRole("button", { name: /^find$/i }).click();
+  await documentAction(viewer, "Find");
   const bar = viewer.getByRole("search", { name: /find in document/i });
   await expect(bar).toBeVisible();
 

@@ -72,16 +72,32 @@ const GROUPS: { heading: string; items: [string, string][] }[] = [
   },
 ];
 
-export function ShortcutsDialog() {
-  const [open, setOpen] = useState(false);
+export function ShortcutsDialog({
+  open: openProp,
+  onOpenChange,
+  trigger,
+}: {
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
+  /** Replaces the default button; null for none (opened from a menu). */
+  trigger?: React.ReactElement | null;
+} = {}) {
+  const [ownOpen, setOwnOpen] = useState(false);
+  // Controlled when opened from a menu (the editor's More menu), else its own.
+  const open = openProp ?? ownOpen;
+  const setOpen = onOpenChange ?? setOwnOpen;
 
   return (
     <Dialog open={open} onOpenChange={setOpen}>
-      <DialogTrigger asChild>
-        <Button variant="ghost" size="sm" aria-label="Keyboard shortcuts">
-          Shortcuts
-        </Button>
-      </DialogTrigger>
+      {trigger !== null && (
+        <DialogTrigger asChild>
+          {trigger ?? (
+            <Button variant="ghost" size="sm" aria-label="Keyboard shortcuts">
+              Shortcuts
+            </Button>
+          )}
+        </DialogTrigger>
+      )}
       <DialogContent>
         <DialogHeader>
           <DialogTitle>Keyboard shortcuts</DialogTitle>

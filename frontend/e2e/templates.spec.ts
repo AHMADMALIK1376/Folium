@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 
 import { signUp, uniqueEmail } from "./support/auth";
+import { documentAction, openDocumentMenu } from "./support/editor";
 
 async function openNewDocument(page: Page) {
   await page.getByRole("button", { name: /new document/i }).click();
@@ -112,8 +113,11 @@ test("your own document can become a template, and start a new document", async 
   await rename(page, "House style");
   await write(page, "The shape we always use.");
 
-  await page.getByRole("button", { name: /save as template/i }).click();
-  await expect(page.getByRole("button", { name: /^template$/i })).toBeVisible();
+  await documentAction(page, /save as template/i);
+  // The menu now offers the way back out, which is how it says the flag took.
+  await openDocumentMenu(page);
+  await expect(page.getByRole("menuitem", { name: /stop offering as a template/i })).toBeVisible();
+  await page.keyboard.press("Escape");
 
   await page.getByRole("link", { name: /documents/i }).first().click();
   await page.getByRole("button", { name: /new from template/i }).click();
@@ -131,7 +135,8 @@ test("your own document can become a template, and start a new document", async 
     "The shape we always use.",
   );
   // And the new document is not itself a template, which is the point of one.
-  await expect(page.getByRole("button", { name: /save as template/i })).toBeVisible();
+  await openDocumentMenu(page);
+  await expect(page.getByRole("menuitem", { name: /save as template/i })).toBeVisible();
 });
 
 test("a shared document can be duplicated by the person it was shared with", async ({

@@ -5,10 +5,17 @@ import CollaborationCaret from "@tiptap/extension-collaboration-caret";
 import { EditorContent, useEditor, type JSONContent } from "@tiptap/react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { HistoryIcon, MessageSquareIcon, MoreHorizontalIcon, PaperclipIcon } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 
 import { ApiErrorMessage } from "@/components/documents/ApiErrorMessage";
+import { Logo } from "@/components/Logo";
+import { NotificationBell } from "@/components/notifications/NotificationBell";
 import { Button } from "@/components/ui/button";
+import { Chip } from "@/components/ui/chip";
+import { IconButton } from "@/components/ui/icon-button";
+import { Menu, MenuContent, MenuItem, MenuSeparator, MenuTrigger } from "@/components/ui/menu";
+import { Tooltip } from "@/components/ui/tooltip";
 import { ShareDialog } from "@/components/documents/ShareDialog";
 import { AttachmentsPanel } from "@/components/editor/AttachmentsPanel";
 import { CommentsPanel } from "@/components/editor/CommentsPanel";
@@ -21,9 +28,7 @@ import { AttachmentsOffNote, CollaborationOffNote } from "@/components/editor/Fe
 import { PublishDialog } from "@/components/editor/PublishDialog";
 import { PublishedNote } from "@/components/editor/PublishedNote";
 import { FindReplaceBar } from "@/components/editor/FindReplaceBar";
-import { FormattingControls } from "@/components/editor/FormattingControls";
-import { InsertControls } from "@/components/editor/InsertControls";
-import { PageSetupControl } from "@/components/editor/PageSetupControl";
+import { SidePanel, usePanel, type PanelId } from "@/components/editor/SidePanel";
 import {
   pageSetupCss,
   withDefaults,
@@ -33,7 +38,7 @@ import { HistoryDialog } from "@/components/editor/HistoryDialog";
 import { SaveStatus } from "@/components/editor/SaveStatus";
 import { ShortcutsDialog } from "@/components/editor/ShortcutsDialog";
 import { SlashMenu } from "@/components/editor/SlashMenu";
-import { TemplateToggle } from "@/components/editor/TemplateToggle";
+import { useTemplateToggle } from "@/components/editor/TemplateToggle";
 import { TableControls } from "@/components/editor/TableControls";
 import { updateDocument, type DocumentPatch } from "@/lib/api/documents";
 import type { DocumentDetail, TipTapDoc } from "@/lib/api/types";
@@ -81,6 +86,18 @@ function DocumentEditorSurface({
   const [finding, setFinding] = useState(false);
   // Bumped after a publish so the last-published line re-reads itself.
   const [publishedTick, setPublishedTick] = useState(0);
+  // Dialogs opened from the More menu, which cannot be their own triggers.
+  const [exporting, setExporting] = useState(false);
+  const [showingShortcuts, setShowingShortcuts] = useState(false);
+  const template = useTemplateToggle(document.id, document.is_template);
+  // The right-hand panel: one at a time, remembered per browser.
+  const available: PanelId[] = document.attachments_enabled ? ["comments", "attachments"] : ["comments"];
+  const { panel, setPanel, toggle: togglePanel } = usePanel(available);
+  // Clicking a highlighted passage brings its thread forward, so the panel
+  // has to be the one showing.
+  useEffect(() => {
+    if (openComment) setPanel("comments");
+  }, [openComment, setPanel]);
 
   const save = useCallback(
     async (patch: DocumentPatch, init?: RequestInit) => {
@@ -290,216 +307,267 @@ function DocumentEditorSurface({
   };
 
   return (
-    <div className="rounded-lg border border-neutral-200 bg-paper">
-      <div
+    <div className="flex min-h-screen flex-col bg-canvas text-ink-900 print:block print:min-h-0 print:bg-transparent">
+      {/* E1 top bar (Frontend Specification §2.6): the document's name and
+          state on the left, its actions on the right, Share as the one
+          primary. Hidden in print, which gets its own heading below. */}
+      <header
         data-print-hide
-        className="flex flex-wrap items-center gap-3 border-b border-neutral-200 px-4 py-3"
+        className="flex min-h-13 flex-wrap items-center gap-x-3 gap-y-1 border-b border-line bg-paper px-4 py-1.5"
       >
-        <Link
-          href="/dashboard"
-          // Not prefetched, deliberately. A prefetch of the dashboard happens
-          // when this page loads — before anything is renamed — and Next would
-          // then serve that payload on click, showing the old title. The
-          // dashboard is one navigation away and server-renders quickly; a
-          // stale title is a worse trade than a few hundred milliseconds.
-          prefetch={false}
-          className="text-sm text-neutral-500 hover:text-carmine-500"
-        >
-          ← Documents
+        <Link href="/dashboard" prefetch={false} aria-label="Folium home" className="shrink-0 rounded-sm">
+          <Logo size="sm" withWordmark={false} />
         </Link>
 
-        {editable ? (
-          <input
-            value={title}
-            aria-label="Document title"
-            onChange={(event) => onTitleChange(event.target.value)}
-            onBlur={() => title.trim() === "" && setTitle(document.title)}
-            className="min-w-0 flex-1 rounded-md border border-transparent px-2 py-1 text-lg font-medium text-neutral-900 hover:border-neutral-200 focus-visible:border-carmine-500 focus-visible:outline-none"
-          />
-        ) : (
-          <h1 className="min-w-0 flex-1 truncate px-2 py-1 text-lg font-medium text-neutral-900">
-            {document.title}
-          </h1>
-        )}
-
-        {editable && <SaveStatus status={status} />}
-
-        {/* Only when there is a room to be connected to. With collaboration off
-            there is nothing to report, and an indicator would imply otherwise. */}
-        {collab.enabled && <ConnectionStatus status={collab.status} />}
-
-        {/* Offered whatever the permission: exporting is reading. */}
-        <ExportDialog documentId={document.id} content={editor?.getJSON()} />
-
-        {/* Owners and editors, and only where the deployment has a GitHub
-            token; the dialog decides both, and the backend decides again. */}
-        <PublishDialog
-          documentId={document.id}
-          permission={document.permission}
-          content={editor?.getJSON()}
-          onPublished={() => setPublishedTick((n) => n + 1)}
-        />
-
-        {/* A visible way in. Ctrl+F is the shortcut people already have, but
-            it is the browser's shortcut being taken over — nobody would guess
-            this app has its own unless it says so. */}
-        <Button variant="ghost" size="sm" onClick={() => setFinding(true)}>
-          Find
-        </Button>
-
-        <ShortcutsDialog />
-
-        <HistoryDialog
-          documentId={document.id}
-          canEdit={editable}
-          onRestored={(content) => {
-            // The one place the editor takes content after mount.
-            //
-            // 2C-ii seeds `content` once and never re-seeds from props, because
-            // a re-render would move the caret out from under whoever is typing.
-            // A restore is the legitimate exception: the content genuinely
-            // changed, at this user's explicit request. Applied as a command
-            // rather than through props, so it happens exactly once and cannot
-            // re-fire on an unrelated re-render.
-            //
-            // A content save still waiting in the debounce holds the text from
-            // *before* the restore; left alone, it would fire and undo it. The
-            // restore already wrote the content, so there is nothing to save.
-            discard("content");
-            // emitUpdate: false — TipTap 3 emits by default. The restore route
-            // already wrote this content; saving it again would be a second
-            // write and, across authors, a second version snapshot.
-            editor?.commands.setContent(content as JSONContent, { emitUpdate: false });
-          }}
-        />
-
-        {/* Owners only, not editors: the backend answers 404 to share mutations
-            from anyone but the owner, so an editor given this could only ever
-            collect errors. The same is true of the template flag. */}
-        {document.permission === "owner" && (
-          <>
-            <TemplateToggle
-              documentId={document.id}
-              isTemplate={document.is_template}
+        <div className="flex min-w-0 flex-1 flex-col">
+          {editable ? (
+            <input
+              value={title}
+              aria-label="Document title"
+              onChange={(event) => onTitleChange(event.target.value)}
+              onBlur={() => title.trim() === "" && setTitle(document.title)}
+              className="w-full max-w-xl min-w-0 rounded-sm border border-transparent px-1 text-[15px] font-semibold text-ink-900 hover:border-line focus-visible:border-carmine-500 focus-visible:outline-none"
             />
-            <ShareDialog documentId={document.id} />
-          </>
+          ) : (
+            <h1 className="truncate px-1 text-[15px] font-semibold text-ink-900">{document.title}</h1>
+          )}
+          <div className="flex flex-wrap items-center gap-x-2 px-1 text-small text-ink-600">
+            <Link
+              href="/dashboard"
+              // Not prefetched, deliberately. A prefetch of the dashboard happens
+              // when this page loads — before anything is renamed — and Next would
+              // then serve that payload on click, showing the old title.
+              prefetch={false}
+              className="hover:text-carmine-500"
+            >
+              Documents
+            </Link>
+            {editable && (
+              <>
+                <span aria-hidden>·</span>
+                <SaveStatus status={status} />
+              </>
+            )}
+            {/* Only when there is a room to be connected to. With collaboration off
+                there is nothing to report, and an indicator would imply otherwise. */}
+            {collab.enabled && <ConnectionStatus status={collab.status} />}
+          </div>
+        </div>
+
+        <div className="flex shrink-0 items-center gap-1">
+          <IconButton
+            label="Comments"
+            pressed={panel === "comments"}
+            onClick={() => togglePanel("comments")}
+          >
+            <MessageSquareIcon />
+          </IconButton>
+          {document.attachments_enabled && (
+            <IconButton
+              label="Attachments"
+              pressed={panel === "attachments"}
+              onClick={() => togglePanel("attachments")}
+            >
+              <PaperclipIcon />
+            </IconButton>
+          )}
+          <HistoryDialog
+            documentId={document.id}
+            canEdit={editable}
+            trigger={
+              <IconButton label="Version history">
+                <HistoryIcon />
+              </IconButton>
+            }
+            onRestored={(content) => {
+              // The one place the editor takes content after mount.
+              //
+              // 2C-ii seeds `content` once and never re-seeds from props, because
+              // a re-render would move the caret out from under whoever is typing.
+              // A restore is the legitimate exception: the content genuinely
+              // changed, at this user's explicit request.
+              //
+              // A content save still waiting in the debounce holds the text from
+              // *before* the restore; left alone, it would fire and undo it.
+              discard("content");
+              // emitUpdate: false — the restore route already wrote this content.
+              editor?.commands.setContent(content as JSONContent, { emitUpdate: false });
+            }}
+          />
+
+          {/* Owners and editors, and only where the deployment has a GitHub
+              token; the dialog decides both, and the backend decides again. */}
+          <PublishDialog
+            documentId={document.id}
+            permission={document.permission}
+            content={editor?.getJSON()}
+            onPublished={() => setPublishedTick((n) => n + 1)}
+          />
+
+          <Menu>
+            <Tooltip label="More">
+              <MenuTrigger asChild>
+                <Button variant="ghost" size="icon" aria-label="More document actions" className="rounded-sm">
+                  <MoreHorizontalIcon />
+                </Button>
+              </MenuTrigger>
+            </Tooltip>
+            <MenuContent align="end">
+              {/* Offered whatever the permission: exporting is reading. */}
+              <MenuItem onSelect={() => setExporting(true)}>Export…</MenuItem>
+              {/* Ctrl+F is the shortcut people already have, but it is the
+                  browser's being taken over — so it is also offered here. */}
+              <MenuItem shortcut="Ctrl+F" onSelect={() => setFinding(true)}>
+                Find
+              </MenuItem>
+              <MenuItem onSelect={() => setShowingShortcuts(true)}>Keyboard shortcuts</MenuItem>
+              {/* Owners only: the backend answers 404 to anyone else. */}
+              {document.permission === "owner" && (
+                <>
+                  <MenuSeparator />
+                  <MenuItem disabled={template.busy} onSelect={() => void template.toggle()}>
+                    {template.isTemplate ? "Stop offering as a template" : "Save as template"}
+                  </MenuItem>
+                </>
+              )}
+            </MenuContent>
+          </Menu>
+          <ExportDialog
+            documentId={document.id}
+            content={editor?.getJSON()}
+            open={exporting}
+            onOpenChange={setExporting}
+            trigger={null}
+          />
+          <ShortcutsDialog open={showingShortcuts} onOpenChange={setShowingShortcuts} trigger={null} />
+
+          <NotificationBell />
+
+          {/* Owners only, not editors: the backend answers 404 to share mutations
+              from anyone but the owner. */}
+          {document.permission === "owner" && (
+            <ShareDialog documentId={document.id} trigger={<Button className="ml-1">Share</Button>} />
+          )}
+        </div>
+      </header>
+
+      {editor && editable && (
+        <div data-print-hide className="border-b border-line bg-paper">
+          <EditorToolbar
+            editor={editor}
+            documentId={document.id}
+            pageSetup={pageSetup}
+            onPageSetupChange={changePageSetup}
+          />
+          {/* Contextual: appears only while the caret is in a table. */}
+          <TableControls editor={editor} />
+        </div>
+      )}
+
+      {/* Above the page, where a find bar belongs, and offered at every
+          permission: finding is reading. Replace is the bar's own decision. */}
+      <div data-print-hide>
+        <FindReplaceBar editor={editor} canEdit={editable} open={finding} onOpenChange={setFinding} />
+      </div>
+
+      <div className="flex min-h-0 flex-1 flex-col lg:flex-row print:block">
+        {/* Left rail: the outline. It hides itself when there are no headings. */}
+        <div
+          data-print-hide
+          className="hidden shrink-0 border-r border-line bg-paper empty:hidden lg:block lg:w-56 lg:overflow-y-auto"
+        >
+          <DocumentOutline editor={editor} />
+        </div>
+
+        <main className="min-w-0 flex-1 print:block">
+          <div data-print-hide className="grid gap-2 px-6 pt-3 empty:hidden">
+            <PublishedNote documentId={document.id} refreshKey={publishedTick} />
+            <CollaborationOffNote editable={editable} />
+            {!editable && (
+              <p className="rounded-md border border-line bg-paper px-3 py-2 text-small text-ink-600">
+                {document.permission === "comment" ? (
+                  <>
+                    {document.owner.display_name} shared this with you for commenting — you can
+                    join the discussion in the Comments panel, but not change the document.
+                  </>
+                ) : (
+                  <>
+                    This document is read-only — {document.owner.display_name} shared it with you
+                    for viewing.
+                  </>
+                )}
+              </p>
+            )}
+            {status === "failed" && error != null && (
+              <ApiErrorMessage
+                error={error}
+                fallback="Could not save your changes. They are still here — the next edit will try again."
+              />
+            )}
+            {!document.attachments_enabled && <AttachmentsOffNote enabled={false} />}
+          </div>
+
+          {/* Screen shows the title in the top bar; print hides that, so the
+              printed page needs a heading of its own. */}
+          <h1 className="hidden pt-6 text-2xl font-semibold text-page-ink print:block">{title}</h1>
+
+          {/* The document's own page rules, injected rather than written in the
+              stylesheet: they differ per document, and @page in particular cannot
+              be parameterised any other way. */}
+          <style>{pageSetupCss(pageSetup)}</style>
+
+          {/* Positioned relative so the slash menu can hang off the editor rather
+              than the page, and rendered only for editors. */}
+          <div className="overflow-x-auto print:overflow-visible">
+            {/* On a large screen the area takes the sheet's width and scrolls
+                sideways if it must: a landscape page beside an open panel is
+                wider than the space left, and capping it there would print one
+                size and show another. On a phone the sheet fits the screen. */}
+            <div className="relative flex justify-center px-6 py-6 lg:w-max lg:min-w-full print:block print:w-auto print:bg-transparent print:p-0">
+              <div className="folium-page bg-page shadow-page print:shadow-none">
+                <EditorContent editor={editor} />
+              </div>
+              {editor && editable && <SlashMenu editor={editor} />}
+            </div>
+          </div>
+        </main>
+
+        {panel === "comments" && (
+          <SidePanel label="Comments" onClose={() => setPanel(null)}>
+            {/* Shown at every permission level, including view: reading a
+                discussion about a document is part of reading the document. */}
+            <CommentsPanel
+              documentId={document.id}
+              permission={document.permission}
+              currentUserId={collab.user?.id ?? null}
+              editor={editor}
+              // The owner is mentionable and is not in the share list.
+              owner={document.owner}
+              openComment={openComment}
+              onOpenedComment={() => setOpenComment(null)}
+            />
+          </SidePanel>
+        )}
+        {panel === "attachments" && document.attachments_enabled && (
+          <SidePanel label="Attachments" onClose={() => setPanel(null)}>
+            <AttachmentsPanel documentId={document.id} canEdit={editable} />
+          </SidePanel>
         )}
       </div>
 
-      <div data-print-hide className="grid gap-2 px-4 pt-2 empty:hidden">
-        <PublishedNote documentId={document.id} refreshKey={publishedTick} />
-        <CollaborationOffNote editable={editable} />
-      </div>
-
-      {!editable && (
-        <p className="border-b border-neutral-200 bg-neutral-50 px-4 py-2 text-sm text-neutral-600">
-          {document.permission === "comment" ? (
-            <>
-              {document.owner.display_name} shared this with you for commenting — you can
-              join the discussion below, but not change the document.
-            </>
-          ) : (
-            <>
-              This document is read-only — {document.owner.display_name} shared it with you
-              for viewing.
-            </>
-          )}
-        </p>
-      )}
-
-      {status === "failed" && error != null && (
-        <div className="px-4 pt-3">
-          <ApiErrorMessage
-            error={error}
-            fallback="Could not save your changes. They are still here — the next edit will try again."
-          />
-        </div>
-      )}
-
-      {/* Screen shows the title in the header above; print hides that whole row,
-          so the printed page needs a heading of its own. No side padding: on
-          paper the body starts at the page margin, and px-6 here printed the
-          title 24px to the right of the text beneath it. */}
-      <h1 className="hidden pt-6 text-2xl font-semibold text-neutral-900 print:block">
-        {title}
-      </h1>
-
-      {/* Above the toolbar, where a find bar belongs, and offered at every
-          permission: finding is reading. Replace is the bar's own decision. */}
-      <FindReplaceBar
-        editor={editor}
-        canEdit={editable}
-        open={finding}
-        onOpenChange={setFinding}
-      />
-
-      {/* Hides itself when the document has no headings. */}
-      <DocumentOutline editor={editor} />
-
-      {editor && editable && <EditorToolbar editor={editor} documentId={document.id} />}
-      {editor && editable && <FormattingControls editor={editor} />}
-      {editor && editable && <InsertControls editor={editor} />}
-      {editor && editable && <TableControls editor={editor} />}
-      {editor && editable && (
-        <div
-          role="toolbar"
-          aria-label="Page"
-          data-print-hide
-          className="flex items-center gap-2 border-b border-neutral-200 px-2 py-1.5"
-        >
-          <PageSetupControl setup={pageSetup} onChange={changePageSetup} />
-        </div>
-      )}
-      {/* Positioned relative so the menu can hang off the editor rather than the
-          page, and rendered only for editors — everything it inserts is refused
-          for a viewer anyway. */}
-      {/* The document's own page rules, injected rather than written in the
-          stylesheet: they differ per document, and @page in particular cannot
-          be parameterised any other way. It is also the only thing the
-          browser's print dialog obeys, so without this a PDF comes out on
-          whatever paper the printer defaults to. */}
-      <style>{pageSetupCss(pageSetup)}</style>
-
-      {/* Positioned relative so the menu can hang off the editor rather than the
-          page, and rendered only for editors — everything it inserts is refused
-          for a viewer anyway. */}
-      <div className="relative flex justify-center overflow-x-auto bg-neutral-100 py-6 print:block print:overflow-visible print:bg-transparent print:p-0">
-        <div className="folium-page bg-page shadow-page print:shadow-none">
-          <EditorContent editor={editor} />
-        </div>
-        {editor && editable && <SlashMenu editor={editor} />}
-      </div>
-
-      <DocumentStats editor={editor} />
-
-      {/* Absent entirely when the deployment has no storage key, rather than an
-          empty state or an error: an unconfigured feature is not a broken one,
-          and the same is true of collaboration's indicator above. */}
-      {document.attachments_enabled ? (
-        <AttachmentsPanel documentId={document.id} canEdit={editable} />
-      ) : (
-        // Said rather than silent: a missing panel looks like a missing feature,
-        // and the team needs to know it is a setting.
-        <div className="px-4 pb-3">
-          <AttachmentsOffNote enabled={false} />
-        </div>
-      )}
-
-      {/* Shown at every permission level, including view: reading a discussion
-          about a document is part of reading the document. Whether the compose
-          box appears is the panel's own decision, and the backend's. */}
-      <CommentsPanel
-        documentId={document.id}
-        permission={document.permission}
-        currentUserId={collab.user?.id ?? null}
-        editor={editor}
-        // The owner is mentionable and is not in the share list, so the panel
-        // cannot work them out on its own.
-        owner={document.owner}
-        openComment={openComment}
-        onOpenedComment={() => setOpenComment(null)}
-      />
+      {/* E1 status bar. */}
+      <footer
+        data-print-hide
+        className="flex flex-wrap items-center gap-x-4 gap-y-1 border-t border-line bg-paper px-4 py-1.5 text-small text-ink-600"
+      >
+        <DocumentStats editor={editor} />
+        {!editable && (
+          <Chip variant="style">{document.permission === "comment" ? "Commenting" : "Viewing"}</Chip>
+        )}
+        <span className="ml-auto">
+          {pageSetup.size.toUpperCase()} · {pageSetup.orientation === "landscape" ? "Landscape" : "Portrait"}
+        </span>
+      </footer>
     </div>
   );
 }
@@ -516,20 +584,19 @@ export function DocumentEditor({ document }: { document: DocumentDetail }) {
 
   if (collab.loading) {
     return (
-      <div className="rounded-lg border border-neutral-200 bg-paper">
-        <div className="flex items-center gap-3 border-b border-neutral-200 px-4 py-3">
-          <Link
-            href="/dashboard"
-            prefetch={false}
-            className="text-sm text-neutral-500 hover:text-carmine-500"
-          >
-            ← Documents
+      <div className="flex min-h-screen flex-col bg-canvas">
+        <header className="flex min-h-13 items-center gap-3 border-b border-line bg-paper px-4 py-1.5">
+          <Link href="/dashboard" prefetch={false} aria-label="Folium home" className="shrink-0 rounded-sm">
+            <Logo size="sm" withWordmark={false} />
           </Link>
-          <h1 className="min-w-0 flex-1 truncate px-2 py-1 text-lg font-medium text-neutral-900">
-            {document.title}
-          </h1>
-        </div>
-        <p className="px-6 py-5 text-sm text-neutral-500">Opening…</p>
+          <div className="flex min-w-0 flex-col">
+            <h1 className="truncate px-1 text-[15px] font-semibold text-ink-900">{document.title}</h1>
+            <Link href="/dashboard" prefetch={false} className="px-1 text-small text-ink-600 hover:text-carmine-500">
+              Documents
+            </Link>
+          </div>
+        </header>
+        <p className="px-6 py-5 text-body text-ink-600">Opening…</p>
       </div>
     );
   }

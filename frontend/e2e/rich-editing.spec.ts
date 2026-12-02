@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { expect, test, type Page } from "@playwright/test";
 
 import { signUp, uniqueEmail } from "./support/auth";
+import { documentAction } from "./support/editor";
 
 /** Links and checklists, through the browser and out the other side. */
 
@@ -18,7 +19,7 @@ async function exportedMarkdown(page: Page): Promise<string> {
 
   const [download] = await Promise.all([
     page.waitForEvent("download"),
-    page.getByRole("button", { name: /^export$/i }).click().then(() =>
+    documentAction(page, "Export…").then(() =>
       page.getByRole("button", { name: /download as markdown/i }).click(),
     ),
   ]);
@@ -212,7 +213,7 @@ test("history shows what changed, not just what it said", async ({ page }) => {
   await page.keyboard.type("the slow purple fox indeed");
   await expect(page.getByRole("status", { name: /save status/i })).toHaveText(/^saved$/i);
 
-  await page.getByRole("button", { name: /^history$/i }).click();
+  await page.getByRole("button", { name: /version history/i }).click();
   const dialog = page.getByRole("dialog");
   await dialog.getByRole("button", { name: /ago|just now/i }).first().click();
 

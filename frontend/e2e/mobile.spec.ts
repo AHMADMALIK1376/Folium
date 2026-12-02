@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 
 import { signUp, uniqueEmail } from "./support/auth";
+import { documentAction } from "./support/editor";
 
 /** The app on a phone.
  *
@@ -171,7 +172,7 @@ test("the find bar fits a phone", async ({ page }) => {
   await body.pressSequentially("The cat sat on the mat.");
   await expect(page.getByRole("status", { name: /save status/i })).toHaveText(/^saved$/i);
 
-  await page.getByRole("button", { name: /^find$/i }).click();
+  await documentAction(page, "Find");
   const bar = page.getByRole("search", { name: /find in document/i });
   await bar.getByRole("textbox", { name: "Find" }).fill("cat");
   await bar.getByRole("button", { name: /replace…/i }).click();

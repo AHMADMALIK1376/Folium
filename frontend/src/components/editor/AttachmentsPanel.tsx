@@ -130,12 +130,12 @@ export function AttachmentsPanel({
     <section
       data-print-hide
       aria-labelledby="attachments-heading"
-      className="border-t border-neutral-200 px-6 py-4"
+      className="px-4 py-3"
     >
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h2
           id="attachments-heading"
-          className="text-sm font-semibold text-neutral-900"
+          className="text-heading text-ink-900"
         >
           Attachments
         </h2>

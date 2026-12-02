@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 
 import { signUp, uniqueEmail } from "./support/auth";
+import { documentAction, tool } from "./support/editor";
 
 async function openNewDocument(page: Page) {
   await page.getByRole("button", { name: /new document/i }).click();
@@ -124,10 +125,10 @@ test("justify is offered and applies", async ({ page }) => {
   await openNewDocument(page);
   await write(page, "A line long enough that justifying it means something at all.");
 
-  await page.getByRole("button", { name: "Justify" }).click();
+  await (await tool(page, "Justify")).click();
 
   await expect(body(page).locator("p").first()).toHaveCSS("text-align", "justify");
-  await expect(page.getByRole("button", { name: "Justify" })).toHaveAttribute(
+  await expect(await tool(page, "Justify")).toHaveAttribute(
     "aria-pressed",
     "true",
   );
@@ -152,7 +153,7 @@ test("the export warning names what the new formatting will cost", async ({ page
 
   await expect(page.getByRole("status", { name: /save status/i })).toHaveText(/^saved$/i);
 
-  await page.getByRole("button", { name: /export/i }).click();
+  await documentAction(page, "Export…");
   const dialog = page.getByRole("dialog");
   await expect(dialog).toBeVisible();
   await expect(dialog.getByText(/highlight colour/i)).toBeVisible();

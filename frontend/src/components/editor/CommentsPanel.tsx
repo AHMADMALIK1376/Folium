@@ -169,14 +169,16 @@ export function CommentsPanel({
   const open = (threads ?? []).filter((thread) => thread.resolved_at === null);
   const resolved = (threads ?? []).filter((thread) => thread.resolved_at !== null);
 
+  // Submit buttons here are secondary, not primary: the panel sits beside the
+  // document, whose one primary action is Share.
   return (
     <section
       data-print-hide
       aria-label="Comments"
-      className="border-t border-neutral-200 px-4 py-3"
+      className="px-4 py-3"
     >
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-        <h2 className="text-sm font-medium text-neutral-700">
+        <h2 className="text-heading text-ink-900">
           Comments
           {threads != null && threads.length > 0 && (
             <span className="ml-2 text-xs font-normal text-neutral-400">
@@ -347,7 +349,7 @@ function ComposeBox({
         <ApiErrorMessage error={error} fallback="Could not post the comment." />
       )}
       <div>
-        <Button type="submit" size="sm" disabled={busy || body.trim() === ""}>
+        <Button type="submit" variant="outline" size="sm" disabled={busy || body.trim() === ""}>
           {busy ? "Posting…" : "Comment"}
         </Button>
       </div>
@@ -504,7 +506,7 @@ function ThreadCard({
                 disabled={busy}
                 className="min-w-0 flex-1 rounded-lg border border-neutral-200 px-2 py-1 text-sm outline-none focus-visible:border-carmine-500"
               />
-              <Button type="submit" size="sm" disabled={busy || reply.trim() === ""}>
+              <Button type="submit" variant="outline" size="sm" disabled={busy || reply.trim() === ""}>
                 Reply
               </Button>
               <Button
@@ -609,7 +611,7 @@ function CommentBody({
             className="w-full rounded-lg border border-neutral-200 px-2 py-1 text-sm outline-none focus-visible:border-carmine-500"
           />
           <div className="flex gap-1">
-            <Button type="submit" size="sm" disabled={busy}>
+            <Button type="submit" variant="outline" size="sm" disabled={busy}>
               Save
             </Button>
             <Button

@@ -1,9 +1,28 @@
 "use client";
 
 import type { Editor } from "@tiptap/react";
+import { useRef, useState } from "react";
+import {
+  AlignLeftIcon,
+  ChevronDownIcon,
+  ListChecksIcon,
+  ListIcon,
+  ListOrderedIcon,
+  MoreHorizontalIcon,
+  Redo2Icon,
+  RemoveFormattingIcon,
+  Undo2Icon,
+} from "lucide-react";
 
+import { AlignmentControls, FormattingControls } from "@/components/editor/FormattingControls";
 import { ImageButton } from "@/components/editor/ImageButton";
+import { InsertControls } from "@/components/editor/InsertControls";
 import { LinkDialog } from "@/components/editor/LinkDialog";
+import { PageSetupControl } from "@/components/editor/PageSetupControl";
+import { IconButton } from "@/components/ui/icon-button";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { Tooltip } from "@/components/ui/tooltip";
+import type { PageSetup } from "@/lib/editor/pageSetup";
 import { changeCase } from "@/lib/editor/document";
 import { cn } from "@/lib/utils";
 
@@ -37,9 +56,9 @@ function ToolbarButton({
       onMouseDown={(event) => event.preventDefault()}
       onClick={onClick}
       className={cn(
-        "flex h-7 min-w-7 shrink-0 items-center justify-center rounded-md px-1.5 text-sm transition-colors",
-        "hover:bg-neutral-100 focus-visible:ring-2 focus-visible:ring-carmine-500 focus-visible:outline-none",
-        active ? "bg-neutral-100 font-semibold text-carmine-700" : "text-neutral-600",
+        "flex h-8 min-w-8 shrink-0 items-center justify-center rounded-sm px-1.5 text-sm transition-colors",
+        "hover:bg-carmine-50 hover:text-ink-900 focus-visible:outline-2 focus-visible:outline-carmine-500",
+        active ? "bg-carmine-100 font-semibold text-carmine-700 hover:bg-carmine-100" : "text-ink-600",
       )}
     >
       {children}
@@ -48,7 +67,7 @@ function ToolbarButton({
 }
 
 function Divider() {
-  return <span aria-hidden="true" className="mx-1 h-5 w-px bg-neutral-200" />;
+  return <span aria-hidden="true" className="mx-1 h-5 w-px shrink-0 bg-line" />;
 }
 
 /** Every type the editor's schema permits, and no more.
@@ -68,25 +87,106 @@ function Divider() {
 export function EditorToolbar({
   editor,
   documentId,
+  pageSetup,
+  onPageSetupChange,
 }: {
   editor: Editor;
   documentId: string;
+  /** Omitted in tests that only exercise the formatting buttons. */
+  pageSetup?: PageSetup;
+  onPageSetupChange?: (next: PageSetup) => void;
 }) {
+  const block = currentBlock(editor);
+
   return (
     <div
       role="toolbar"
       aria-label="Formatting"
-      /* On a phone, twenty controls wrap into three rows and push the document
-         off screen. One horizontally scrollable row keeps every control
-         reachable and the document visible; wrapping returns at sm. */
-      className="flex items-center gap-1 overflow-x-auto border-b border-neutral-200 px-2 py-1.5 [scrollbar-width:thin] sm:flex-wrap sm:overflow-x-visible"
+      data-print-hide
+      /* One row (Frontend Specification §2.6). The common controls sit in it;
+         headings, alignment, inserts and the rarer marks live one click away in
+         the four groups. On a phone the row scrolls rather than wrapping, so
+         the document stays on screen. */
+      className="flex items-center gap-0.5 overflow-x-auto px-2 py-1 [scrollbar-width:thin]"
     >
+      <IconButton
+        label="Undo"
+        shortcut="Ctrl+Z"
+        size="icon-sm"
+        disabled={!editor.can().undo()}
+        onMouseDown={(event) => event.preventDefault()}
+        onClick={() => editor.chain().focus().undo().run()}
+      >
+        <Undo2Icon />
+      </IconButton>
+      <IconButton
+        label="Redo"
+        shortcut="Ctrl+Y"
+        size="icon-sm"
+        disabled={!editor.can().redo()}
+        onMouseDown={(event) => event.preventDefault()}
+        onClick={() => editor.chain().focus().redo().run()}
+      >
+        <Redo2Icon />
+      </IconButton>
+
+      <Divider />
+
+      <ToolbarGroup label="Paragraph style" text={block} wide closeOnPick>
+        <ToolbarButton
+          label="Paragraph"
+          active={editor.isActive("paragraph")}
+          onClick={() => editor.chain().focus().setParagraph().run()}
+        >
+          ¶
+        </ToolbarButton>
+        <ToolbarButton
+          label="Heading 1"
+          active={editor.isActive("heading", { level: 1 })}
+          onClick={() => editor.chain().focus().toggleHeading({ level: 1 }).run()}
+        >
+          H1
+        </ToolbarButton>
+        <ToolbarButton
+          label="Heading 2"
+          active={editor.isActive("heading", { level: 2 })}
+          onClick={() => editor.chain().focus().toggleHeading({ level: 2 }).run()}
+        >
+          H2
+        </ToolbarButton>
+        <ToolbarButton
+          label="Heading 3"
+          active={editor.isActive("heading", { level: 3 })}
+          onClick={() => editor.chain().focus().toggleHeading({ level: 3 }).run()}
+        >
+          H3
+        </ToolbarButton>
+        <ToolbarButton
+          label="Quote"
+          active={editor.isActive("blockquote")}
+          onClick={() => editor.chain().focus().toggleBlockquote().run()}
+        >
+          &rdquo;
+        </ToolbarButton>
+        <ToolbarButton
+          label="Code block"
+          active={editor.isActive("codeBlock")}
+          onClick={() => editor.chain().focus().toggleCodeBlock().run()}
+        >
+          <span className="font-mono text-xs">{"{ }"}</span>
+        </ToolbarButton>
+      </ToolbarGroup>
+
+      <FormattingControls editor={editor} />
+
+      <Divider />
+
       <ToolbarButton
         label="Bold"
         active={editor.isActive("bold")}
         onClick={() => editor.chain().focus().toggleBold().run()}
       >
-        B
+        <span className="font-bold">B</span>
       </ToolbarButton>
       <ToolbarButton
         label="Italic"
@@ -102,131 +202,165 @@ export function EditorToolbar({
       >
         <span className="underline">U</span>
       </ToolbarButton>
-      <ToolbarButton
-        label="Strikethrough"
-        active={editor.isActive("strike")}
-        onClick={() => editor.chain().focus().toggleStrike().run()}
-      >
-        <span className="line-through">S</span>
-      </ToolbarButton>
-      <ToolbarButton
-        label="Inline code"
-        active={editor.isActive("code")}
-        onClick={() => editor.chain().focus().toggleCode().run()}
-      >
-        <span className="font-mono text-xs">&lt;&gt;</span>
-      </ToolbarButton>
-      <ToolbarButton
-        label="Subscript"
-        active={editor.isActive("subscript")}
-        onClick={() => editor.chain().focus().toggleSubscript().run()}
-      >
-        x<sub className="text-[0.7em]">2</sub>
-      </ToolbarButton>
-      <ToolbarButton
-        label="Superscript"
-        active={editor.isActive("superscript")}
-        onClick={() => editor.chain().focus().toggleSuperscript().run()}
-      >
-        x<sup className="text-[0.7em]">2</sup>
-      </ToolbarButton>
       <LinkDialog editor={editor} />
-      <ToolbarButton
-        // Not a toggle, so aria-pressed stays false rather than lying about a
-        // state this control does not have.
-        label="Clear formatting"
-        active={false}
-        onClick={() => editor.chain().focus().unsetAllMarks().run()}
-      >
-        <span className="text-xs">A&#x0338;</span>
-      </ToolbarButton>
-      <ChangeCaseButton editor={editor} />
 
       <Divider />
 
-      <ToolbarButton
-        label="Heading 1"
-        active={editor.isActive("heading", { level: 1 })}
-        onClick={() => editor.chain().focus().toggleHeading({ level: 1 }).run()}
-      >
-        H1
-      </ToolbarButton>
-      <ToolbarButton
-        label="Heading 2"
-        active={editor.isActive("heading", { level: 2 })}
-        onClick={() => editor.chain().focus().toggleHeading({ level: 2 }).run()}
-      >
-        H2
-      </ToolbarButton>
-      <ToolbarButton
-        label="Heading 3"
-        active={editor.isActive("heading", { level: 3 })}
-        onClick={() => editor.chain().focus().toggleHeading({ level: 3 }).run()}
-      >
-        H3
-      </ToolbarButton>
-      <ToolbarButton
-        label="Paragraph"
-        active={editor.isActive("paragraph")}
-        onClick={() => editor.chain().focus().setParagraph().run()}
-      >
-        ¶
-      </ToolbarButton>
-
-      <Divider />
-
-      <ToolbarButton
-        label="Quote"
-        active={editor.isActive("blockquote")}
-        onClick={() => editor.chain().focus().toggleBlockquote().run()}
-      >
-        &rdquo;
-      </ToolbarButton>
-      <ToolbarButton
-        label="Code block"
-        active={editor.isActive("codeBlock")}
-        onClick={() => editor.chain().focus().toggleCodeBlock().run()}
-      >
-        <span className="font-mono text-xs">{"{ }"}</span>
-      </ToolbarButton>
-      <ToolbarButton
-        // Not a toggle: a rule is inserted at the caret and has no active
-        // state, so aria-pressed stays false rather than lying.
-        label="Divider"
-        active={false}
-        onClick={() => editor.chain().focus().setHorizontalRule().run()}
-      >
-        &mdash;
-      </ToolbarButton>
-
-      <Divider />
-
-      <ImageButton editor={editor} documentId={documentId} />
-
-      <Divider />
-
+      <ToolbarGroup label="Alignment" icon={<AlignLeftIcon />} closeOnPick>
+        <AlignmentControls editor={editor} />
+      </ToolbarGroup>
       <ToolbarButton
         label="Bulleted list"
         active={editor.isActive("bulletList")}
         onClick={() => editor.chain().focus().toggleBulletList().run()}
       >
-        •
+        <ListIcon className="size-4" aria-hidden />
       </ToolbarButton>
       <ToolbarButton
         label="Numbered list"
         active={editor.isActive("orderedList")}
         onClick={() => editor.chain().focus().toggleOrderedList().run()}
       >
-        1.
+        <ListOrderedIcon className="size-4" aria-hidden />
       </ToolbarButton>
       <ToolbarButton
         label="Checklist"
         active={editor.isActive("taskList")}
         onClick={() => editor.chain().focus().toggleTaskList().run()}
       >
-        ☑
+        <ListChecksIcon className="size-4" aria-hidden />
       </ToolbarButton>
+
+      <Divider />
+
+      <ImageButton editor={editor} documentId={documentId} />
+      <ToolbarGroup label="Insert" text="Insert">
+        <ToolbarButton
+          // Not a toggle: a rule is inserted at the caret and has no active
+          // state, so aria-pressed stays false rather than lying.
+          label="Divider"
+          active={false}
+          onClick={() => editor.chain().focus().setHorizontalRule().run()}
+        >
+          &mdash;
+        </ToolbarButton>
+        <InsertControls editor={editor} />
+      </ToolbarGroup>
+      {pageSetup && onPageSetupChange && (
+        <PageSetupControl setup={pageSetup} onChange={onPageSetupChange} />
+      )}
+      <ToolbarGroup label="More formatting" icon={<MoreHorizontalIcon />} closeOnPick>
+        <ToolbarButton
+          label="Strikethrough"
+          active={editor.isActive("strike")}
+          onClick={() => editor.chain().focus().toggleStrike().run()}
+        >
+          <span className="line-through">S</span>
+        </ToolbarButton>
+        <ToolbarButton
+          label="Inline code"
+          active={editor.isActive("code")}
+          onClick={() => editor.chain().focus().toggleCode().run()}
+        >
+          <span className="font-mono text-xs">&lt;&gt;</span>
+        </ToolbarButton>
+        <ToolbarButton
+          label="Subscript"
+          active={editor.isActive("subscript")}
+          onClick={() => editor.chain().focus().toggleSubscript().run()}
+        >
+          x<sub className="text-[0.7em]">2</sub>
+        </ToolbarButton>
+        <ToolbarButton
+          label="Superscript"
+          active={editor.isActive("superscript")}
+          onClick={() => editor.chain().focus().toggleSuperscript().run()}
+        >
+          x<sup className="text-[0.7em]">2</sup>
+        </ToolbarButton>
+        <ToolbarButton
+          // Not a toggle, so aria-pressed stays false rather than lying about a
+          // state this control does not have.
+          label="Clear formatting"
+          active={false}
+          onClick={() => editor.chain().focus().unsetAllMarks().run()}
+        >
+          <RemoveFormattingIcon className="size-4" aria-hidden />
+        </ToolbarButton>
+        <ChangeCaseButton editor={editor} />
+      </ToolbarGroup>
     </div>
+  );
+}
+
+/** The block the caret is in, named as the Style group's trigger shows it. */
+function currentBlock(editor: Editor): string {
+  for (const level of [1, 2, 3] as const) {
+    if (editor.isActive("heading", { level })) return `Heading ${level}`;
+  }
+  if (editor.isActive("blockquote")) return "Quote";
+  if (editor.isActive("codeBlock")) return "Code block";
+  return "Normal";
+}
+
+/** A toolbar button that opens a small group of further controls.
+ *
+ * The group's buttons keep their own names, so "Heading 1" is still the
+ * Heading 1 button — it is simply one click further away than Bold. */
+function ToolbarGroup({
+  label,
+  text,
+  icon,
+  wide,
+  closeOnPick,
+  children,
+}: {
+  label: string;
+  text?: string;
+  icon?: React.ReactNode;
+  wide?: boolean;
+  /** Close once a button inside is pressed: a style or an alignment is one
+   *  choice. Insert stays open, since its buttons open pickers of their own. */
+  closeOnPick?: boolean;
+  children: React.ReactNode;
+}) {
+  const [open, setOpen] = useState(false);
+  // Set when the group closes because something in it was chosen: focus then
+  // stays in the document (the command already put it there) instead of going
+  // back to this button, which would swallow the next keystroke.
+  const picked = useRef(false);
+  return (
+    <Popover open={open} onOpenChange={setOpen}>
+      <Tooltip label={label}>
+        <PopoverTrigger
+          aria-label={text && text !== label ? `${label}: ${text}` : label}
+          onMouseDown={(event) => event.preventDefault()}
+          className={cn(
+            "flex h-8 shrink-0 items-center gap-1 rounded-sm px-2 text-[13px] text-ink-900 transition-colors",
+            "hover:bg-carmine-50 focus-visible:outline-2 focus-visible:outline-carmine-500 aria-expanded:bg-carmine-50",
+            wide && "min-w-24 justify-between",
+          )}
+        >
+          {icon ? <span className="text-ink-600 [&_svg]:size-4">{icon}</span> : text}
+          <ChevronDownIcon className="size-3 text-ink-600" aria-hidden />
+        </PopoverTrigger>
+      </Tooltip>
+      <PopoverContent
+        className="flex max-w-[min(32rem,calc(100vw-2rem))] flex-wrap items-center gap-1"
+        onClick={(event) => {
+          if (closeOnPick && (event.target as HTMLElement).closest("button")) {
+            picked.current = true;
+            setOpen(false);
+          }
+        }}
+        onCloseAutoFocus={(event) => {
+          if (picked.current) event.preventDefault();
+          picked.current = false;
+        }}
+      >
+        {children}
+      </PopoverContent>
+    </Popover>
   );
 }
 
@@ -276,9 +410,9 @@ function ChangeCaseButton({ editor }: { editor: Editor }) {
       onMouseDown={(event) => event.preventDefault()}
       onClick={apply}
       className={cn(
-        "flex h-7 min-w-7 shrink-0 items-center justify-center rounded-md px-1.5 text-sm transition-colors",
-        "hover:bg-neutral-100 focus-visible:ring-2 focus-visible:ring-carmine-500 focus-visible:outline-none",
-        "text-neutral-600 disabled:opacity-40 disabled:hover:bg-transparent",
+        "flex h-8 min-w-8 shrink-0 items-center justify-center rounded-sm px-1.5 text-sm transition-colors",
+        "hover:bg-carmine-50 focus-visible:outline-2 focus-visible:outline-carmine-500",
+        "text-ink-600 disabled:opacity-40 disabled:hover:bg-transparent",
       )}
     >
       <span className="text-xs">Aa</span>

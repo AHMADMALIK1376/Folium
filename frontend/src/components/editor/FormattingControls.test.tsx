@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import type { Editor } from "@tiptap/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { FormattingControls } from "./FormattingControls";
+import { AlignmentControls, FormattingControls } from "./FormattingControls";
 
 /** A chain that records what was asked of it.
  *
@@ -52,7 +52,7 @@ describe("FormattingControls", () => {
 
   it("offers the four alignments, justify included", () => {
     const { editor } = stubEditor();
-    render(<FormattingControls editor={editor} />);
+    render(<AlignmentControls editor={editor} />);
 
     for (const label of ["Align left", "Align centre", "Align right", "Justify"]) {
       expect(screen.getByRole("button", { name: label })).toBeInTheDocument();

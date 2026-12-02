@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { expect, test, type Page } from "@playwright/test";
 
 import { signUp, uniqueEmail } from "./support/auth";
+import { documentAction, tool } from "./support/editor";
 
 test("a document downloads as Markdown, with its formatting", async ({ page }) => {
   test.slow();
@@ -15,7 +16,7 @@ test("a document downloads as Markdown, with its formatting", async ({ page }) =
 
   const body = page.getByRole("textbox", { name: /document body/i });
   await body.click();
-  await page.getByRole("button", { name: /heading 1/i }).click();
+  await (await tool(page, "Heading 1")).click();
   await page.keyboard.type("Quarterly notes");
   await page.keyboard.press("Enter");
   await page.getByRole("button", { name: /paragraph/i }).click();
@@ -28,7 +29,7 @@ test("a document downloads as Markdown, with its formatting", async ({ page }) =
 
   const [download] = await Promise.all([
     page.waitForEvent("download"),
-    page.getByRole("button", { name: /^export$/i }).click().then(() =>
+    documentAction(page, "Export…").then(() =>
       page.getByRole("button", { name: /download as markdown/i }).click(),
     ),
   ]);
@@ -81,7 +82,7 @@ test("a viewer can export a document shared with them", async ({ browser }) => {
   // keeping a copy, so the control is offered to viewers too.
   const [download] = await Promise.all([
     guest.waitForEvent("download"),
-    guest.getByRole("button", { name: /^export$/i }).click().then(() =>
+    documentAction(guest, "Export…").then(() =>
       guest.getByRole("button", { name: /download as markdown/i }).click(),
     ),
   ]);
@@ -106,7 +107,7 @@ test("a quote, a code block and struck text all survive export", async ({ page }
 
   await page.getByRole("textbox", { name: /document body/i }).click();
 
-  await page.getByRole("button", { name: /^quote$/i }).click();
+  await (await tool(page, "Quote")).click();
   await page.keyboard.type("A quoted line");
   // Enter twice to leave the quote, NOT a second click on the button: clicking
   // it again toggles the blockquote off the line just typed, which is exactly
@@ -114,19 +115,19 @@ test("a quote, a code block and struck text all survive export", async ({ page }
   // empty paragraph out of the quote, which is ProseMirror's own behaviour.
   await page.keyboard.press("Enter");
   await page.keyboard.press("Enter");
-  await page.getByRole("button", { name: /strikethrough/i }).click();
+  await (await tool(page, "Strikethrough")).click();
   await page.keyboard.type("struck through");
-  await page.getByRole("button", { name: /strikethrough/i }).click();
+  await (await tool(page, "Strikethrough")).click();
 
   await page.keyboard.press("Enter");
-  await page.getByRole("button", { name: /code block/i }).click();
+  await (await tool(page, "Code block")).click();
   await page.keyboard.type("weight = a ** b");
 
   await expect(page.getByRole("status", { name: /save status/i })).toHaveText(/^saved$/i);
 
   const [download] = await Promise.all([
     page.waitForEvent("download"),
-    page.getByRole("button", { name: /^export$/i }).click().then(() =>
+    documentAction(page, "Export…").then(() =>
       page.getByRole("button", { name: /download as markdown/i }).click(),
     ),
   ]);
@@ -154,12 +155,18 @@ test("printing, which is also PDF export, leaves out the app's navigation", asyn
   await page.keyboard.type("Only this belongs on paper.");
   await expect(page.getByRole("status", { name: /save status/i })).toHaveText(/^saved$/i);
 
-  const sections = page.getByRole("navigation", { name: /sections/i });
-  await expect(sections).toBeVisible();
+  // Since the E1 shell the editor has no sidebar of its own, but the same rule
+  // holds for its top bar, toolbar and status bar: none of it is the document.
+  const chrome = [
+    page.getByRole("toolbar", { name: /formatting/i }),
+    page.getByRole("textbox", { name: /document title/i }),
+    page.getByRole("status", { name: /document statistics/i }),
+  ];
+  for (const part of chrome) await expect(part).toBeVisible();
 
   await page.emulateMedia({ media: "print" });
 
-  await expect(sections).toBeHidden();
+  for (const part of chrome) await expect(part).toBeHidden();
   await expect(body).toContainText("Only this belongs on paper.");
   // And the document has the width back: nothing holds a column for the
   // sidebar. With it, the body started ~230px in; the shell's padding is 24px.

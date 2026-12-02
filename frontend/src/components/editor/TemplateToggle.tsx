@@ -17,13 +17,9 @@ import { cn } from "@/lib/utils";
  * same way, and can still be edited: the flag only says "offer this when
  * starting something new".
  */
-export function TemplateToggle({
-  documentId,
-  isTemplate: initial,
-}: {
-  documentId: string;
-  isTemplate: boolean;
-}) {
+/** The template flag, toggled optimistically. Shared by the button and the
+ *  editor's More menu. */
+export function useTemplateToggle(documentId: string, initial: boolean) {
   const router = useRouter();
   const [isTemplate, setIsTemplate] = useState(initial);
   const [busy, setBusy] = useState(false);
@@ -46,6 +42,18 @@ export function TemplateToggle({
       setBusy(false);
     }
   };
+
+  return { isTemplate, busy, toggle };
+}
+
+export function TemplateToggle({
+  documentId,
+  isTemplate: initial,
+}: {
+  documentId: string;
+  isTemplate: boolean;
+}) {
+  const { isTemplate, busy, toggle } = useTemplateToggle(documentId, initial);
 
   return (
     <Button

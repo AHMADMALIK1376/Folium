@@ -42,7 +42,14 @@ function permissionLabel(permission: string) {
 /** Manage who a document is shared with. Rendered by the editor for owners
  *  only — the backend answers 404 to share mutations from anyone else, so an
  *  editor given this dialog could only ever collect errors. */
-export function ShareDialog({ documentId }: { documentId: string }) {
+export function ShareDialog({
+  documentId,
+  trigger,
+}: {
+  documentId: string;
+  /** Replaces the default button: in the editor, Share is the primary action. */
+  trigger?: React.ReactElement;
+}) {
   const [open, setOpen] = useState(false);
   const [shares, setShares] = useState<Share[] | null>(null);
   const [email, setEmail] = useState("");
@@ -98,9 +105,11 @@ export function ShareDialog({ documentId }: { documentId: string }) {
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger asChild>
-        <Button variant="outline" size="sm">
-          Share
-        </Button>
+        {trigger ?? (
+          <Button variant="outline" size="sm">
+            Share
+          </Button>
+        )}
       </DialogTrigger>
       <DialogContent className="sm:max-w-md">
         <DialogHeader>

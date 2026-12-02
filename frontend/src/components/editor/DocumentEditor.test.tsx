@@ -52,6 +52,8 @@ const setEditable = vi.fn();
 vi.mock("@tiptap/react", () => ({
   useEditor: (options: { editable: boolean }) => ((editorOptions = options), {
     isActive: () => false,
+    // The toolbar's Undo and Redo ask whether there is anything to undo.
+    can: () => ({ undo: () => false, redo: () => false }),
     // FormattingControls reads the current colour and font from here; a mock
     // without it throws and takes every test in this file down with it.
     getAttributes: () => ({}),
@@ -129,6 +131,24 @@ describe("DocumentEditor", () => {
 
     expect(screen.getByRole("button", { name: /bold/i })).toBeInTheDocument();
     expect(screen.getByRole("textbox", { name: /document title/i })).toBeInTheDocument();
+  });
+
+  it("has one formatting row and Share as the only primary button", () => {
+    const { container } = render(<DocumentEditor document={makeDocument("owner")} />);
+
+    expect(screen.getAllByRole("toolbar", { name: "Formatting" })).toHaveLength(1);
+    // By variant alone: a dialog trigger replaces the button's data-slot.
+    const primaries = container.querySelectorAll('button[data-variant="default"]');
+    expect(primaries).toHaveLength(1);
+    expect(primaries[0]).toHaveTextContent("Share");
+  });
+
+  it("names every icon-only button in the top bar and the toolbar", () => {
+    const { container } = render(<DocumentEditor document={makeDocument("owner")} />);
+
+    for (const button of container.querySelectorAll("button")) {
+      expect(button, button.outerHTML.slice(0, 120)).toHaveAccessibleName();
+    }
   });
 
   it("gives an editor the same controls as an owner", () => {
@@ -424,6 +444,8 @@ describe("cursor identity", () => {
 
     render(<DocumentEditor document={makeDocument("edit", true)} />);
 
+    // A side panel since the E1 shell: one at a time, Comments first.
+    await userEvent.click(await screen.findByRole("button", { name: "Attachments" }));
     expect(
       await screen.findByRole("heading", { name: /attachments/i }),
     ).toBeInTheDocument();

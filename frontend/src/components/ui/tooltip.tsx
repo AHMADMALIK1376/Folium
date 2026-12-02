@@ -39,7 +39,10 @@ function Tooltip({
   side?: "top" | "bottom" | "left" | "right"
   children: React.ReactElement
 }) {
+  // Its own provider as well as the app's: a tooltip rendered outside
+  // <Providers> (a test, a portal) still works instead of throwing.
   return (
+    <TooltipPrimitive.Provider delayDuration={500} skipDelayDuration={200}>
     <TooltipPrimitive.Root>
       <TooltipPrimitive.Trigger asChild>{children}</TooltipPrimitive.Trigger>
       <TooltipPrimitive.Portal>
@@ -54,6 +57,7 @@ function Tooltip({
         </TooltipPrimitive.Content>
       </TooltipPrimitive.Portal>
     </TooltipPrimitive.Root>
+    </TooltipPrimitive.Provider>
   )
 }
 

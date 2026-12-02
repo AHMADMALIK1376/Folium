@@ -47,7 +47,7 @@ export function DocumentOutline({ editor }: { editor: Editor | null }) {
     <nav
       data-print-hide
       aria-label="Document outline"
-      className="border-b border-neutral-200 px-4 py-2"
+      className="px-3 py-3"
     >
       <button
         type="button"

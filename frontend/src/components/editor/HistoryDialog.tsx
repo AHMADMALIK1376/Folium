@@ -52,10 +52,13 @@ export function HistoryDialog({
   documentId,
   canEdit,
   onRestored,
+  trigger,
 }: {
   documentId: string;
   canEdit: boolean;
   onRestored: (content: TipTapDoc) => void;
+  /** Replaces the default button, e.g. with the top bar's icon button. */
+  trigger?: React.ReactElement;
 }) {
   const [open, setOpen] = useState(false);
   const [versions, setVersions] = useState<VersionSummary[] | null>(null);
@@ -130,9 +133,11 @@ export function HistoryDialog({
       }}
     >
       <DialogTrigger asChild>
-        <Button variant="outline" size="sm">
-          History
-        </Button>
+        {trigger ?? (
+          <Button variant="outline" size="sm">
+            History
+          </Button>
+        )}
       </DialogTrigger>
       <DialogContent className="sm:max-w-2xl">
         <DialogHeader>

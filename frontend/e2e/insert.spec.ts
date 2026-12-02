@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 
 import { signUp, uniqueEmail } from "./support/auth";
+import { documentAction, tool } from "./support/editor";
 
 async function openNewDocument(page: Page) {
   await page.getByRole("button", { name: /new document/i }).click();
@@ -38,7 +39,7 @@ test("a symbol is inserted as ordinary text", async ({ page }) => {
   await openNewDocument(page);
   await write(page, "Tolerance ");
 
-  await page.getByRole("button", { name: "Symbol" }).click();
+  await (await tool(page, "Symbol")).click();
   await page.getByRole("button", { name: "Plus-minus" }).click();
 
   await expect(body(page)).toContainText("Tolerance ±");
@@ -57,7 +58,7 @@ test("symbols can be searched by how you would type them", async ({ page }) => {
   await openNewDocument(page);
   await write(page, "a ");
 
-  await page.getByRole("button", { name: "Symbol" }).click();
+  await (await tool(page, "Symbol")).click();
   await page.getByRole("searchbox", { name: /search symbols/i }).fill("!=");
   await page.getByRole("button", { name: "Not equal" }).click();
 
@@ -71,7 +72,7 @@ test("a date is inserted as frozen text", async ({ page }) => {
   await openNewDocument(page);
   await write(page, "Dated ");
 
-  await page.getByRole("button", { name: "Date and time" }).click();
+  await (await tool(page, "Date and time")).click();
   const options = page.getByRole("group", { name: /date formats/i });
   await expect(options).toBeVisible();
   const iso = String(new Date().getFullYear());
@@ -94,7 +95,7 @@ test("a table of contents lists the document's headings and follows them", async
   await body(page).pressSequentially("## Background\n");
   await expect(page.getByRole("status", { name: /save status/i })).toHaveText(/^saved$/i);
 
-  await page.getByRole("button", { name: "Table of contents" }).click();
+  await (await tool(page, "Table of contents")).click();
 
   const toc = body(page).locator(".folium-toc");
   await expect(toc).toBeVisible();
@@ -126,12 +127,12 @@ test("a passage can be bookmarked and then cross-referenced", async ({ page }) =
   await write(page, "Important passage");
 
   // Nothing selected, so there is nothing to name.
-  await expect(page.getByRole("button", { name: "Bookmark" })).toBeDisabled();
+  await expect(await tool(page, "Bookmark")).toBeDisabled();
   // And nothing to point at either.
-  await expect(page.getByRole("button", { name: "Cross-reference" })).toBeDisabled();
+  await expect(await tool(page, "Cross-reference")).toBeDisabled();
 
   await selectAll(page);
-  await page.getByRole("button", { name: "Bookmark" }).click();
+  await (await tool(page, "Bookmark")).click();
   await page.getByRole("textbox", { name: /bookmark name/i }).fill("Methods");
   // The name is slugified, and says so before it is taken.
   await expect(page.getByText(/saved as/i)).toContainText("methods");
@@ -144,7 +145,7 @@ test("a passage can be bookmarked and then cross-referenced", async ({ page }) =
   await page.keyboard.press("End");
   await page.keyboard.type(" — ");
 
-  await page.getByRole("button", { name: "Cross-reference" }).click();
+  await (await tool(page, "Cross-reference")).click();
   await page.getByRole("button", { name: /Important passage/ }).click();
 
   await expect(body(page).locator('a[href="#methods"]')).toHaveCount(1);
@@ -170,11 +171,11 @@ test("a bookmark and a table of contents survive a Markdown round trip", async (
   await body(page).pressSequentially("Body text here");
   await expect(page.getByRole("status", { name: /save status/i })).toHaveText(/^saved$/i);
 
-  await page.getByRole("button", { name: "Table of contents" }).click();
+  await (await tool(page, "Table of contents")).click();
   await expect(body(page).locator(".folium-toc")).toBeVisible();
   await expect(page.getByRole("status", { name: /save status/i })).toHaveText(/^saved$/i);
 
-  await page.getByRole("button", { name: /export/i }).click();
+  await documentAction(page, "Export…");
   const dialog = page.getByRole("dialog");
   await expect(dialog).toBeVisible();
   // A contents list is not formatting Markdown cannot carry, so it must not be

@@ -50,7 +50,7 @@ export function DocumentStats({ editor }: { editor: Editor | null }) {
       // announcing itself on every keystroke.
       role="status"
       aria-label="Document statistics"
-      className="flex flex-wrap gap-x-4 gap-y-1 border-t border-neutral-200 px-4 py-2 text-xs text-neutral-500"
+      className="flex flex-wrap gap-x-4 gap-y-1"
     >
       <span>{selected ? `${plural(stats.words, "word")} selected` : plural(stats.words, "word")}</span>
       <span>{plural(stats.characters, "character")}</span>

@@ -93,7 +93,7 @@ function Select({
         aria-label={label}
         value={value}
         onChange={(event) => onChange(event.target.value || null)}
-        className="h-7 rounded-md border border-neutral-200 bg-paper px-1.5 text-xs text-neutral-700 focus-visible:ring-2 focus-visible:ring-carmine-500 focus-visible:outline-none"
+        className="h-8 rounded-sm border border-line bg-paper px-1.5 text-[13px] text-ink-900 focus-visible:outline-2 focus-visible:outline-carmine-500"
       >
         {options.map((option) => (
           <option key={option.label} value={option.value ?? ""}>
@@ -132,7 +132,9 @@ function AlignIcon({ bars, align }: { bars: string[]; align: string }) {
   );
 }
 
-/** Colour, size, font and alignment — the formatting Markdown cannot carry.
+/** Colour, size and font — the formatting Markdown cannot carry. Alignment,
+ * the fourth of these, is AlignmentControls below: it lives in the toolbar's
+ * Alignment group.
  *
  * Grouped into their own row rather than mixed with the marks above, because
  * they behave differently on export: everything in the main toolbar survives a
@@ -146,10 +148,9 @@ export function FormattingControls({ editor }: { editor: Editor }) {
 
   return (
     <div
-      role="toolbar"
+      role="group"
       aria-label="Text style"
-      data-print-hide
-      className="flex items-center gap-2 overflow-x-auto border-b border-neutral-200 px-2 py-1.5 [scrollbar-width:thin] sm:flex-wrap sm:overflow-x-visible"
+      className="flex shrink-0 items-center gap-1"
     >
       <FontSizeControl editor={editor} />
 
@@ -189,8 +190,14 @@ export function FormattingControls({ editor }: { editor: Editor }) {
         }
       />
 
-      <span aria-hidden="true" className="mx-1 h-5 w-px bg-neutral-200" />
+    </div>
+  );
+}
 
+/** The four alignments, shown inside the toolbar's Alignment group. */
+export function AlignmentControls({ editor }: { editor: Editor }) {
+  return (
+    <>
       {ALIGNMENTS.map((alignment) => (
         <button
           key={alignment.value}
@@ -201,16 +208,16 @@ export function FormattingControls({ editor }: { editor: Editor }) {
           onMouseDown={(event) => event.preventDefault()}
           onClick={() => editor.chain().focus().setTextAlign(alignment.value).run()}
           className={
-            "flex h-7 min-w-7 shrink-0 items-center justify-center rounded-md px-1.5 transition-colors " +
-            "hover:bg-neutral-100 focus-visible:ring-2 focus-visible:ring-carmine-500 focus-visible:outline-none " +
+            "flex h-8 min-w-8 shrink-0 items-center justify-center rounded-sm px-1.5 transition-colors " +
+            "hover:bg-carmine-50 focus-visible:outline-2 focus-visible:outline-carmine-500 " +
             (editor.isActive({ textAlign: alignment.value })
-              ? "bg-neutral-100 text-carmine-700"
-              : "text-neutral-600")
+              ? "bg-carmine-100 text-carmine-700"
+              : "text-ink-600")
           }
         >
           <AlignIcon bars={alignment.bars} align={alignment.value} />
         </button>
       ))}
-    </div>
+    </>
   );
 }

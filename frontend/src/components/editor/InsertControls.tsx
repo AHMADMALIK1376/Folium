@@ -363,10 +363,9 @@ export function InsertControls({ editor }: { editor: Editor }) {
 
   return (
     <div
-      role="toolbar"
+      role="group"
       aria-label="Insert"
-      data-print-hide
-      className="flex items-center gap-1 overflow-x-auto border-b border-neutral-200 px-2 py-1.5 [scrollbar-width:thin] sm:flex-wrap sm:overflow-x-visible"
+      className="flex flex-wrap items-center gap-1"
     >
       <SymbolPicker editor={editor} />
       <DateTimeButton editor={editor} />

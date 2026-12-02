@@ -1,6 +1,7 @@
 import { expect, test } from "@playwright/test";
 
 import { signUp, uniqueEmail } from "./support/auth";
+import { tool } from "./support/editor";
 
 /** Create a document from the dashboard and open it. */
 async function openNewDocument(page: import("@playwright/test").Page) {
@@ -33,7 +34,7 @@ test("formatting survives the round trip", async ({ page }) => {
   await openNewDocument(page);
 
   await page.getByRole("textbox", { name: /document body/i }).click();
-  await page.getByRole("button", { name: /heading 1/i }).click();
+  await (await tool(page, "Heading 1")).click();
   await page.keyboard.type("A heading");
 
   await expect(page.getByRole("status", { name: /save status/i })).toHaveText(/^saved$/i);

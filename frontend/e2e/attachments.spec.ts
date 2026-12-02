@@ -42,6 +42,10 @@ async function newDocument(page: Page) {
 async function requireAttachments(page: Page) {
   await expect(page.getByRole("toolbar", { name: /formatting/i })).toBeVisible();
 
+  // A side panel since the E1 shell; its button exists only when storage is on.
+  const button = page.getByRole("button", { name: "Attachments" });
+  if (await button.isVisible().catch(() => false)) await button.click();
+
   const enabled = await page
     .getByRole("heading", { name: /^attachments$/i })
     .isVisible()

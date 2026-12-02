@@ -167,6 +167,6 @@ describe("the component gallery, by keyboard only", () => {
 
   it("has exactly one primary button", () => {
     const { container } = wrap(<ComponentGallery />);
-    expect(container.querySelectorAll('[data-slot="button"][data-variant="default"]:not(:disabled)')).toHaveLength(1);
+    expect(container.querySelectorAll('button[data-variant="default"]:not(:disabled)')).toHaveLength(1);
   });
 });

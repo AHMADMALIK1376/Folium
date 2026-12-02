@@ -37,8 +37,17 @@ export default async function DocumentPage({
     // 404 gets its own message: it is the ordinary case of a deleted or
     // never-shared document, not a fault, and ApiErrorMessage's "try again"
     // would be false comfort.
-    if (error instanceof ApiError && error.status === 404) return <DocumentNotFound />;
-    return <ApiErrorMessage error={error} />;
+    // The editor's layout has no app shell around it, so the error gets a
+    // readable column of its own.
+    return (
+      <div className="mx-auto max-w-xl px-6 py-12">
+        {error instanceof ApiError && error.status === 404 ? (
+          <DocumentNotFound />
+        ) : (
+          <ApiErrorMessage error={error} />
+        )}
+      </div>
+    );
   }
 
   return <DocumentEditor document={document} />;

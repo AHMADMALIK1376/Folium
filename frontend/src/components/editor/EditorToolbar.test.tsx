@@ -38,6 +38,10 @@ function makeEditor(active: string[] = []) {
     called,
     editor: {
       chain: () => chain,
+      // Undo and Redo ask first, and are disabled when there is nothing to do.
+      can: () => ({ undo: () => false, redo: () => false }),
+      // The row includes the font and colour controls, which read these.
+      getAttributes: () => ({}),
       isActive: (name: string, attrs?: Record<string, number>) =>
         active.includes(attrs ? `${name}:${attrs.level}` : name),
       // Change Case asks whether there is a selection to change: without one
@@ -45,7 +49,8 @@ function makeEditor(active: string[] = []) {
       // nothing quietly.
       state: {
         selection: { from: 0, to: 0 },
-        doc: { textBetween: () => "" },
+        // descendants: the Insert group lists the document's bookmarks.
+        doc: { textBetween: () => "", descendants: () => {} },
       },
     },
   };
@@ -53,8 +58,23 @@ function makeEditor(active: string[] = []) {
 
 beforeEach(() => vi.clearAllMocks());
 
+/** The groups behind the row: headings, alignment, inserts and the rarer marks
+ *  are one click away, so a test opens their group before looking. */
+const GROUPS = [/^Paragraph style/, /^Alignment$/, /^Insert$/, /^More formatting$/];
+
+async function reveal(name: string) {
+  const found = () => screen.queryByRole("button", { name });
+  if (found()) return found()!;
+  for (const group of GROUPS) {
+    await userEvent.click(screen.getByRole("button", { name: group }));
+    if (found()) return found()!;
+    await userEvent.keyboard("{Escape}");
+  }
+  throw new Error(`no button named ${name}, in the row or any group`);
+}
+
 describe("EditorToolbar", () => {
-  it("offers every type the editor's schema permits", () => {
+  it("offers every type the editor's schema permits", async () => {
     // The Phase 6-i rule: what the schema allows, the toolbar shows. Leaving a
     // type out does not disable it — it only hides it from the person writing,
     // which is how blockquotes and code blocks went unexported for months.
@@ -83,7 +103,7 @@ describe("EditorToolbar", () => {
       "Numbered list",
       "Checklist",
     ]) {
-      expect(screen.getByRole("button", { name: label })).toBeInTheDocument();
+      expect(await reveal(label)).toBeInTheDocument();
     }
   });
 
@@ -101,7 +121,7 @@ describe("EditorToolbar", () => {
     const { editor, called } = makeEditor();
     render(<EditorToolbar editor={editor as never} documentId="doc-1" />);
 
-    await userEvent.click(screen.getByRole("button", { name: label }));
+    await userEvent.click(await reveal(label));
 
     expect(called).toContain(command);
     // Focus is chained first so the command applies to the selection rather
@@ -109,45 +129,45 @@ describe("EditorToolbar", () => {
     expect(called[0]).toBe("focus");
   });
 
-  it("reports active state to a screen reader, not just with a colour", () => {
+  it("reports active state to a screen reader, not just with a colour", async () => {
     const { editor } = makeEditor(["blockquote", "strike"]);
     render(<EditorToolbar editor={editor as never} documentId="doc-1" />);
 
-    expect(screen.getByRole("button", { name: "Quote" })).toHaveAttribute(
+    expect(await reveal("Quote")).toHaveAttribute(
       "aria-pressed",
       "true",
     );
-    expect(screen.getByRole("button", { name: "Strikethrough" })).toHaveAttribute(
+    expect(await reveal("Strikethrough")).toHaveAttribute(
       "aria-pressed",
       "true",
     );
-    expect(screen.getByRole("button", { name: "Bold" })).toHaveAttribute(
+    expect(await reveal("Bold")).toHaveAttribute(
       "aria-pressed",
       "false",
     );
   });
 
-  it("never claims the divider is active", () => {
+  it("never claims the divider is active", async () => {
     // It inserts a rule at the caret; there is no state to be in, so a pressed
     // state would be a lie to anyone reading the page with a screen reader.
     const { editor } = makeEditor(["horizontalRule"]);
     render(<EditorToolbar editor={editor as never} documentId="doc-1" />);
 
-    expect(screen.getByRole("button", { name: "Divider" })).toHaveAttribute(
+    expect(await reveal("Divider")).toHaveAttribute(
       "aria-pressed",
       "false",
     );
   });
 
-  it("distinguishes heading levels", () => {
+  it("distinguishes heading levels", async () => {
     const { editor } = makeEditor(["heading:2"]);
     render(<EditorToolbar editor={editor as never} documentId="doc-1" />);
 
-    expect(screen.getByRole("button", { name: "Heading 2" })).toHaveAttribute(
+    expect(await reveal("Heading 2")).toHaveAttribute(
       "aria-pressed",
       "true",
     );
-    expect(screen.getByRole("button", { name: "Heading 1" })).toHaveAttribute(
+    expect(await reveal("Heading 1")).toHaveAttribute(
       "aria-pressed",
       "false",
     );
@@ -159,7 +179,7 @@ describe("EditorToolbar", () => {
     const { editor } = makeEditor();
     render(<EditorToolbar editor={editor as never} documentId="doc-1" />);
 
-    const button = screen.getByRole("button", { name: "Bold" });
+    const button = await reveal("Bold");
     const event = new MouseEvent("mousedown", { bubbles: true, cancelable: true });
     button.dispatchEvent(event);
 

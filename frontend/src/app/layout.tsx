@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
 import { Inter } from "next/font/google";
 
+import { Providers } from "@/components/Providers";
+
 import "./globals.css";
 
 /** Next self-hosts this at build time, so there is no runtime request to
@@ -30,7 +32,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           permanent issue, and permanent noise is how genuine warnings get
           ignored. */}
       <body className="font-sans antialiased" suppressHydrationWarning>
-        {children}
+        <Providers>{children}</Providers>
       </body>
     </html>
   );

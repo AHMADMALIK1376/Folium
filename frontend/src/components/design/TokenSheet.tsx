@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 
+import { ComponentGallery } from "@/components/design/ComponentGallery";
 import { Logo } from "@/components/Logo";
 import { COLOUR_TOKENS, type TokenGroup } from "@/lib/design/tokens";
 
@@ -84,9 +85,18 @@ export function TokenSheet() {
       <header className="flex items-center justify-between">
         <Logo size="md" />
         <p className="text-small text-ink-600">
-          Design tokens · from the Folium design system (Frontend Specification v1.1 §2)
+          Design tokens and components · from the Folium design system (Frontend Specification v1.1 §2)
         </p>
       </header>
+
+      <section className="space-y-3">
+        <h2 className="text-title">Components</h2>
+        <ComponentGallery />
+        <div className="dark rounded-lg bg-canvas p-4 text-ink-900">
+          <h3 className="mb-3 text-heading text-ink-900">Components · dark</h3>
+          <ComponentGallery />
+        </div>
+      </section>
 
       <div className="grid gap-4 md:grid-cols-2">
         <Swatches theme="light" />

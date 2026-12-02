@@ -701,3 +701,50 @@
     margin: 20mm;
   }
 }
+
+/* SPIKE (#53): page breaks painted by the Pagination extension
+   (src/lib/editor/pagination.ts). A widget is a transparent spacer as tall as
+   the rest of its page plus the gap; ::after paints the gap between sheets in
+   the canvas colour, wider than the sheet and clipped to it. A block's top
+   margin is kept at the top of a page and the widget is shortened by it,
+   which keeps every measurement a plain sum of widget heights. */
+.folium-page-break {
+  display: block;
+  position: relative;
+  margin: 0 !important;
+  pointer-events: none;
+  user-select: none;
+}
+
+.folium-page-break::after {
+  content: "";
+  position: absolute;
+  top: var(--band-top);
+  height: var(--band-height);
+  left: -50vw;
+  right: -50vw;
+  background: var(--fo-canvas);
+  box-shadow:
+    inset 0 1px 0 var(--fo-line),
+    inset 0 -1px 0 var(--fo-line);
+}
+
+.folium-page.is-paginated {
+  overflow-x: clip;
+}
+
+@media print {
+  /* The breaks are decided on screen; Chrome's own keep-together rules would
+     only add pages the screen does not show. */
+  .folium-page.is-paginated .folium-prose * {
+    break-inside: auto;
+    break-after: auto;
+  }
+  .folium-page-break {
+    height: 0 !important;
+    break-before: page;
+  }
+  .folium-page-break::after {
+    display: none;
+  }
+}

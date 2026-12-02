@@ -55,6 +55,20 @@ import {
 import { pageName, SectionLayout, sectionAtCaret, sectionsIn } from "@/lib/editor/sectionLayout";
 import { changesPageSetup, onlyPageSetup, PageSetupState, pageSetupIn } from "@/lib/editor/pageSetupState";
 import { LayoutPanel } from "@/components/editor/LayoutPanel";
+import { StyleDialog, StyleMenu, styleBoxText } from "@/components/editor/StyleMenu";
+import { changesStyles, DocumentStyles, onlyStyles, REMOTE_STYLES, stylesIn } from "@/lib/editor/documentStyles";
+import {
+  hasOwnFormatting,
+  newStyleId,
+  styleAtSelection,
+  stylesCss,
+  styleUsage,
+  withDefaultStyles,
+  type StyleDef,
+  type Styles,
+} from "@/lib/editor/styles";
+import { syncStyles } from "@/lib/editor/stylesSync";
+import { parseFontSize } from "@/lib/editor/fontSize";
 import { useToast } from "@/components/ui/toast";
 import type { Transaction } from "@tiptap/pm/state";
 import {
@@ -76,7 +90,7 @@ import { SlashMenu } from "@/components/editor/SlashMenu";
 import { useTemplateToggle } from "@/components/editor/TemplateToggle";
 import { TableControls } from "@/components/editor/TableControls";
 import { updateDocument, type DocumentPatch } from "@/lib/api/documents";
-import type { DocumentDetail, TipTapDoc } from "@/lib/api/types";
+import type { DocumentDetail, StylesWire, TipTapDoc } from "@/lib/api/types";
 // Aliased: TipTap's Collaboration extension already owns that name here.
 import type { Collaboration as CollaborationState } from "@/lib/collab/useCollaboration";
 import { cursorColor } from "@/lib/collab/color";
@@ -180,6 +194,15 @@ function DocumentEditorSurface({
   // rather than after the round trip. Seeded from the document, widened once
   // here: null from the API means "never set up", and everything below wants a
   // complete setup rather than a question.
+  // The document's paragraph styles, kept in the editor's state (so a change
+  // is one undo step) and mirrored here for the stylesheet and the menu.
+  const [styles, setStyles] = useState<Styles>(() => withDefaultStyles(document.styles as Styles | null));
+  const [styleDialog, setStyleDialog] = useState<{ open: boolean; id: string | null; draft: StyleDef }>({
+    open: false,
+    id: null,
+    draft: { name: "New style" },
+  });
+
   const [pageSetup, setPageSetup] = useState<PageSetup>(() =>
     withDefaults(document.page_setup),
   );
@@ -208,6 +231,7 @@ function DocumentEditorSurface({
 
   // Page view or continuous, remembered per browser.
   const { view, setView } = useDocumentView();
+  const toast = useToast();
 
   // Headers and footers live in the page setup and save with it.
   const headerFooter = useMemo(
@@ -247,6 +271,8 @@ function DocumentEditorSurface({
       Pagination.configure({ ...geometryOf(pageSetup), enabled: view === "page", headerFooter }),
       // The page setup as part of the editing state: changes undo with Ctrl+Z.
       PageSetupState.configure({ initial: pageSetup }),
+      // The styles, likewise: changing one is an editing step.
+      DocumentStyles.configure({ initial: styles }),
       // Each section's text at its own width, when there is more than one.
       SectionLayout.configure({ base: sectionSetupOf(pageSetup) }),
       ...(collab.enabled && collab.doc
@@ -317,7 +343,7 @@ function DocumentEditorSurface({
       // saving on one of those writes the loaded content back unprompted.
       if (!transaction.docChanged) return;
       // A page setup change is saved as one (below), not as content.
-      if (onlyPageSetup(transaction)) return;
+      if (onlyPageSetup(transaction) || onlyStyles(transaction)) return;
       schedule({ content: editor.getJSON() as TipTapDoc });
     },
   },
@@ -356,6 +382,73 @@ function DocumentEditorSurface({
   };
 
   // A new paper size, orientation or margins: measure the pages again.
+  // Style changes, undos and collaborators' included, reach the stylesheet
+  // here — and the server, unless a collaborator made them (they saved it).
+  useEffect(() => {
+    if (!editor) return;
+    const onTransaction = ({ transaction }: { transaction: Transaction }) => {
+      if (!changesStyles(transaction)) return;
+      const next = stylesIn(editor.state);
+      setStyles(next);
+      if (!transaction.getMeta(REMOTE_STYLES)) schedule({ styles: next as StylesWire });
+    };
+    editor.on("transaction", onTransaction);
+    return () => {
+      editor.off("transaction", onTransaction);
+    };
+  }, [editor, schedule]);
+
+  // With collaboration on, styles travel through the room too.
+  useEffect(() => {
+    if (!collab.enabled || !collab.doc || !collab.provider || !editor) return;
+    const told = (change: { by: string; style: string } | null) => {
+      if (change) toast({ message: `${change.by} changed ${change.style}` });
+    };
+    const me = collab.user?.display_name || "Someone";
+    // A reader follows the room's styles from the start and never writes them,
+    // so it has no need to wait for the room — and must not seed it.
+    if (!editable) {
+      const stop = syncStyles(editor, collab.doc, me, told, false);
+      return stop;
+    }
+    let stop: (() => void) | null = null;
+    const start = (synced: boolean) => {
+      if (!synced || stop) return;
+      stop = syncStyles(editor, collab.doc!, me, told);
+    };
+    collab.provider.on("synced", start);
+    return () => {
+      collab.provider?.off("synced", start);
+      stop?.();
+    };
+    // toast is stable; listed values are what the connection depends on.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [collab.enabled, collab.doc, collab.provider, editor, editable]);
+
+  /** Changes styles as one undo step, with a toast offering Undo. */
+  const changeStyles = (next: Styles, message: string) => {
+    if (!editor?.commands.setStyles(next)) return;
+    toast({ message, actions: [{ label: "Undo", onClick: () => editor.chain().focus().undo().run() }] });
+  };
+  const usage = editor ? styleUsage(editor.state.doc) : {};
+  const changedMessage = (id: string, name: string) => {
+    const n = usage[id] ?? 0;
+    return `${name} changed · ${n} paragraph${n === 1 ? "" : "s"} updated`;
+  };
+  /** The formatting at the selection, as a style: where a new one starts. */
+  const draftFromSelection = (): StyleDef => {
+    const at = editor ? styleAtSelection(editor.state) : null;
+    const attrs = editor?.getAttributes("textStyle") ?? {};
+    const draft: StyleDef = { name: "New style" };
+    if (at && at !== "mixed") draft.based_on = at;
+    if (attrs.fontFamily) draft.font_family = attrs.fontFamily as string;
+    const size = parseFontSize(attrs.fontSize as string | undefined);
+    if (size) draft.font_size = size;
+    if (editor?.isActive("bold")) draft.font_weight = 700;
+    if (editor?.isActive("italic")) draft.italic = true;
+    return draft;
+  };
+
   // Page setup changes, undos included, reach the page and the server here.
   useEffect(() => {
     editorRef.current = editor;
@@ -395,7 +488,6 @@ function DocumentEditorSurface({
   // The page setup the toolbar shows and changes: the caret's section's.
   const shownSetup: PageSetup =
     caretSection && caretSection.index > 0 ? { ...pageSetup, ...caretSection.section.setup } : pageSetup;
-  const toast = useToast();
   /** Changes one section's paper or margins: the document's own setup for the
    *  first, its break for any other. One undo step either way, and a moment
    *  to take it back when the paper itself changed, which moves every page. */
@@ -654,6 +746,24 @@ function DocumentEditorSurface({
             trigger={null}
           />
           <ShortcutsDialog open={showingShortcuts} onOpenChange={setShowingShortcuts} trigger={null} />
+          <StyleDialog
+            open={styleDialog.open}
+            onOpenChange={(open) => setStyleDialog((d) => ({ ...d, open }))}
+            styles={styles}
+            id={styleDialog.id}
+            draft={styleDialog.draft}
+            usage={styleDialog.id ? (usage[styleDialog.id] ?? 0) : 0}
+            onSave={(id, style) => {
+              setStyleDialog((d) => ({ ...d, open: false }));
+              if (id) {
+                changeStyles({ ...styles, [id]: style }, changedMessage(id, style.name));
+              } else {
+                const newId = newStyleId(styles, style.name);
+                changeStyles({ ...styles, [newId]: style }, `${style.name} created`);
+                editor?.chain().focus().applyStyle(newId).run();
+              }
+            }}
+          />
 
           <NotificationBell />
 
@@ -670,6 +780,20 @@ function DocumentEditorSurface({
           <EditorToolbar
             editor={editor}
             documentId={document.id}
+            styles={{
+              label: styleBoxText(styles, styleAtSelection(editor.state), hasOwnFormatting(editor.state)),
+              menu: (
+                <StyleMenu
+                  editor={editor}
+                  styles={styles}
+                  usage={usage}
+                  onChangeStyles={(next, message) => changeStyles(next, message)}
+                  onModify={(id) =>
+                    setStyleDialog({ open: true, id, draft: id ? styles[id] : draftFromSelection() })
+                  }
+                />
+              ),
+            }}
             layout={{
               label: `${PAGE_SIZE_LABELS[shownSetup.size]} · ${presetNameFor(shownSetup.margins) ?? "Custom"}`,
               open: panel === "layout",
@@ -747,6 +871,8 @@ function DocumentEditorSurface({
           {/* Headers and footers on paper, as the page's own margin boxes. */}
           <style>{headerFooterPrintCss(headerFooter)}</style>
           <style>{sectionPrintCss(sections)}</style>
+          {/* Every paragraph drawn from its style. */}
+          <style>{stylesCss(styles)}</style>
 
           {/* Positioned relative so the slash menu can hang off the editor rather
               than the page, and rendered only for editors. */}

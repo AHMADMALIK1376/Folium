@@ -87,12 +87,16 @@ export function EditorToolbar({
   editor,
   documentId,
   layout,
+  styles,
 }: {
   editor: Editor;
   documentId: string;
   /** The Layout panel's toggle, showing the paper and margins in force ("A4 ·
    *  Normal"). Omitted in tests that only exercise the formatting buttons. */
   layout?: { label: string; open: boolean; onToggle: () => void };
+  /** The document's styles (StyleMenu), and what the style box says. Omitted
+   *  in tests that only exercise the formatting buttons. */
+  styles?: { menu: React.ReactNode; label: string };
 }) {
   const block = currentBlock(editor);
 
@@ -130,49 +134,64 @@ export function EditorToolbar({
 
       <Divider />
 
-      <ToolbarGroup label="Paragraph style" text={block} wide closeOnPick>
-        <ToolbarButton
-          label="Paragraph"
-          active={editor.isActive("paragraph")}
-          onClick={() => editor.chain().focus().setParagraph().run()}
-        >
-          ¶
-        </ToolbarButton>
-        <ToolbarButton
-          label="Heading 1"
-          active={editor.isActive("heading", { level: 1 })}
-          onClick={() => editor.chain().focus().toggleHeading({ level: 1 }).run()}
-        >
-          H1
-        </ToolbarButton>
-        <ToolbarButton
-          label="Heading 2"
-          active={editor.isActive("heading", { level: 2 })}
-          onClick={() => editor.chain().focus().toggleHeading({ level: 2 }).run()}
-        >
-          H2
-        </ToolbarButton>
-        <ToolbarButton
-          label="Heading 3"
-          active={editor.isActive("heading", { level: 3 })}
-          onClick={() => editor.chain().focus().toggleHeading({ level: 3 }).run()}
-        >
-          H3
-        </ToolbarButton>
-        <ToolbarButton
-          label="Quote"
-          active={editor.isActive("blockquote")}
-          onClick={() => editor.chain().focus().toggleBlockquote().run()}
-        >
-          &rdquo;
-        </ToolbarButton>
-        <ToolbarButton
-          label="Code block"
-          active={editor.isActive("codeBlock")}
-          onClick={() => editor.chain().focus().toggleCodeBlock().run()}
-        >
-          <span className="font-mono text-xs">{"{ }"}</span>
-        </ToolbarButton>
+      <ToolbarGroup label="Paragraph style" text={styles?.label ?? block} wide closeOnPick>
+        {styles ? (
+          <div className="grid gap-1">
+            {styles.menu}
+            {/* Blocks rather than styles: a quote and a code block are kinds
+                of container, and Markdown knows them. */}
+            <div className="flex gap-1 border-t border-line px-1.5 pt-1.5">
+              <ToolbarButton
+                label="Quote"
+                active={editor.isActive("blockquote")}
+                onClick={() => editor.chain().focus().toggleBlockquote().run()}
+              >
+                &rdquo;
+              </ToolbarButton>
+              <ToolbarButton
+                label="Code block"
+                active={editor.isActive("codeBlock")}
+                onClick={() => editor.chain().focus().toggleCodeBlock().run()}
+              >
+                <span className="font-mono text-xs">{"{ }"}</span>
+              </ToolbarButton>
+            </div>
+          </div>
+        ) : (
+          <>
+            <ToolbarButton
+              label="Paragraph"
+              active={editor.isActive("paragraph")}
+              onClick={() => editor.chain().focus().setParagraph().run()}
+            >
+              ¶
+            </ToolbarButton>
+            {([1, 2, 3] as const).map((level) => (
+              <ToolbarButton
+                key={level}
+                label={`Heading ${level}`}
+                active={editor.isActive("heading", { level })}
+                onClick={() => editor.chain().focus().toggleHeading({ level }).run()}
+              >
+                H{level}
+              </ToolbarButton>
+            ))}
+            <ToolbarButton
+              label="Quote"
+              active={editor.isActive("blockquote")}
+              onClick={() => editor.chain().focus().toggleBlockquote().run()}
+            >
+              &rdquo;
+            </ToolbarButton>
+            <ToolbarButton
+              label="Code block"
+              active={editor.isActive("codeBlock")}
+              onClick={() => editor.chain().focus().toggleCodeBlock().run()}
+            >
+              <span className="font-mono text-xs">{"{ }"}</span>
+            </ToolbarButton>
+          </>
+        )}
       </ToolbarGroup>
 
       <FormattingControls editor={editor} />
@@ -360,7 +379,9 @@ function ToolbarGroup({
       <PopoverContent
         className="flex max-w-[min(32rem,calc(100vw-2rem))] flex-wrap items-center gap-1"
         onClick={(event) => {
-          if (closeOnPick && (event.target as HTMLElement).closest("button")) {
+          // A button marked data-keep-open opens more of the group (a style's
+          // options) rather than choosing something.
+          if (closeOnPick && (event.target as HTMLElement).closest("button:not([data-keep-open])")) {
             picked.current = true;
             setOpen(false);
           }

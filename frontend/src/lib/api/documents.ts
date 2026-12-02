@@ -1,6 +1,7 @@
 import { apiFetch } from "./client";
 import { ApiError } from "./errors";
 import type {
+  StylesWire,
   Attachment,
   AttachmentUrl,
   CollabSession,
@@ -39,6 +40,9 @@ export interface DocumentPatch {
    *  application's defaults, so omit the key to leave the page alone; sending
    *  null on every save would reset the paper as it was typed on. */
   page_setup?: PageSetupWire | null;
+  /** The paragraph styles, whole. Omit to leave them alone; null returns the
+   *  document to the default set. */
+  styles?: StylesWire | null;
 }
 
 /** Save a document.

@@ -75,7 +75,7 @@ vi.mock("@tiptap/react", () => ({
     isEmpty: true,
     // setPagination: page setup and the Page | Continuous view reach the
     // pagination through it.
-    commands: { setContent: vi.fn(), setPagination: vi.fn(), setHeaderFooter: vi.fn(), setSectionBase: vi.fn(), setSectionSetup: vi.fn(), focus: vi.fn() },
+    commands: { setContent: vi.fn(), setPagination: vi.fn(), setHeaderFooter: vi.fn(), setSectionBase: vi.fn(), setSectionSetup: vi.fn(), setStyles: vi.fn(), focus: vi.fn() },
     // The comments panel subscribes to selection changes through these and
     // dispatches its anchors through the view. A real editor always has one —
     // TipTap builds it in the Editor constructor — so the mock has one too,
@@ -86,8 +86,13 @@ vi.mock("@tiptap/react", () => ({
     view: { dispatch: vi.fn() },
     state: {
       tr: { setMeta: () => ({}) },
-      selection: { from: 0, to: 0 },
-      doc: { descendants: () => {} },
+      selection: {
+        from: 0,
+        to: 0,
+        head: 0,
+        $from: { parent: { attrs: {}, type: { name: "paragraph" }, forEach: () => {} } },
+      },
+      doc: { descendants: () => {}, nodesBetween: () => {}, forEach: () => {} },
     },
   }),
   EditorContent: () => <div data-testid="editor-content" />,
@@ -391,9 +396,15 @@ describe("DocumentEditor with collaboration", () => {
 
   it("never seeds on behalf of a read-only user", () => {
     const on = vi.fn();
+    const set = vi.fn();
     Object.assign(collabState, {
       enabled: true,
-      doc: {},
+      // Styles ride on the room too (stylesSync.ts): a reader follows them,
+      // and must not write them any more than the content.
+      doc: {
+        getMap: () => ({ get: () => undefined, set, observe: vi.fn(), unobserve: vi.fn() }),
+        transact: (fn: () => void) => fn(),
+      },
       provider: { on, off: vi.fn() },
       canWrite: false,
     });
@@ -401,6 +412,7 @@ describe("DocumentEditor with collaboration", () => {
     render(<DocumentEditor document={makeDocument("view")} />);
 
     expect(on).not.toHaveBeenCalled();
+    expect(set).not.toHaveBeenCalled();
   });
 });
 

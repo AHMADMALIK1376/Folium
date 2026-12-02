@@ -41,6 +41,9 @@ class Document(Base):
     # and footers arrive. NULL means never set up, so the editor applies its own
     # defaults rather than the row asserting a page size nobody chose.
     page_setup: Mapped[dict[str, Any] | None] = mapped_column(JSONB, nullable=True)
+    # The document's paragraph styles (app/schemas/styles.py). NULL until a
+    # style is changed: the editor uses the default set until then.
+    styles: Mapped[dict[str, Any] | None] = mapped_column(JSONB, nullable=True)
     # Where this document was last published in the GitHub repo (Phase 22), and
     # the blob sha GitHub gave back. The sha is how a later publish tells
     # "nobody touched the file" from "someone edited it in GitHub".

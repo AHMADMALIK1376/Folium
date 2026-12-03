@@ -21,6 +21,7 @@ import { InsertControls } from "@/components/editor/InsertControls";
 import { LinkDialog } from "@/components/editor/LinkDialog";
 import { IconButton } from "@/components/ui/icon-button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { IndentIcon, SpacingIcon, SpacingMenu } from "@/components/editor/ParagraphControls";
 import { Tooltip } from "@/components/ui/tooltip";
 import { changeCase } from "@/lib/editor/document";
 import { cn } from "@/lib/utils";
@@ -87,6 +88,7 @@ export function EditorToolbar({
   editor,
   documentId,
   layout,
+  paragraph,
   styles,
 }: {
   editor: Editor;
@@ -94,6 +96,9 @@ export function EditorToolbar({
   /** The Layout panel's toggle, showing the paper and margins in force ("A4 ·
    *  Normal"). Omitted in tests that only exercise the formatting buttons. */
   layout?: { label: string; open: boolean; onToggle: () => void };
+  /** Line spacing, indents and the Paragraph dialog. Omitted in tests that
+   *  only exercise the formatting buttons. */
+  paragraph?: { onOpenSettings: () => void };
   /** The document's styles (StyleMenu), and what the style box says. Omitted
    *  in tests that only exercise the formatting buttons. */
   styles?: {
@@ -245,6 +250,27 @@ export function EditorToolbar({
       <ToolbarGroup label="Alignment" icon={<AlignLeftIcon />} closeOnPick>
         <AlignmentControls editor={editor} />
       </ToolbarGroup>
+      {paragraph && (
+        <>
+          <ToolbarGroup label="Line and paragraph spacing" icon={<SpacingIcon />} closeOnPick>
+            <SpacingMenu editor={editor} onOpenSettings={paragraph.onOpenSettings} />
+          </ToolbarGroup>
+          <ToolbarButton
+            label="Decrease indent"
+            active={false}
+            onClick={() => editor.chain().focus().indentParagraph(-0.5).run()}
+          >
+            <IndentIcon out />
+          </ToolbarButton>
+          <ToolbarButton
+            label="Increase indent"
+            active={false}
+            onClick={() => editor.chain().focus().indentParagraph(0.5).run()}
+          >
+            <IndentIcon />
+          </ToolbarButton>
+        </>
+      )}
       <ToolbarButton
         label="Bulleted list"
         active={editor.isActive("bulletList")}

@@ -92,8 +92,11 @@ test("own formatting on top of a style is marked", async ({ page }) => {
   await body(page).click();
   await page.keyboard.type("Centred");
   await expect(styleBox(page)).toHaveAccessibleName("Paragraph style: Normal");
+  await expect(page.getByRole("button", { name: /^Formatting of its own/ })).toHaveCount(0);
   await page.keyboard.press("Control+Shift+e");
-  await expect(styleBox(page)).toHaveAccessibleName("Paragraph style: Normal +");
+  // The "+" beside the box: its own formatting, and the way to the inspector.
+  await expect(styleBox(page)).toHaveAccessibleName("Paragraph style: Normal");
+  await expect(page.getByRole("button", { name: /^Formatting of its own/ })).toBeVisible();
 });
 
 test("a new style from the selection", async ({ page }) => {

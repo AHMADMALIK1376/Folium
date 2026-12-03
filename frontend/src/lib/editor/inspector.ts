@@ -11,6 +11,7 @@ import type { Mark, Node as PMNode } from "@tiptap/pm/model";
 import type { EditorState } from "@tiptap/pm/state";
 
 import { parseFontSize } from "./fontSize";
+import { formatOf, type ParagraphFormat } from "./paragraphFormat";
 import { resolveStyle, styleIdOf, STYLE_COLOURS, type StyleDef, type Styles } from "./styles";
 
 export type OverrideKind =
@@ -22,7 +23,11 @@ export type OverrideKind =
   | "underline"
   | "strike"
   | "highlight"
-  | "alignment";
+  | "alignment"
+  | "indent"
+  | "spacing"
+  | "lineSpacing"
+  | "tabStops";
 
 export type Override = {
   kind: OverrideKind;
@@ -63,7 +68,21 @@ const LABELS: Record<OverrideKind, string> = {
   strike: "Strikethrough",
   highlight: "Highlight",
   alignment: "Alignment",
+  indent: "Indents",
+  spacing: "Spacing",
+  lineSpacing: "Line spacing",
+  tabStops: "Tab stops",
 };
+
+/** The paragraph-format attributes each kind clears. */
+const FORMAT_RESET: Partial<Record<OverrideKind, Partial<ParagraphFormat>>> = {
+  indent: { indentLeft: null, indentRight: null, indentFirst: null },
+  spacing: { spaceBefore: null, spaceAfter: null },
+  lineSpacing: { lineHeight: null },
+  tabStops: { tabStops: null },
+};
+
+const inchText = (v: number) => `${Math.round(v * 100) / 100} in`;
 
 const ALIGN: Record<string, string> = { left: "Left", center: "Centre", right: "Right", justify: "Justified" };
 
@@ -196,6 +215,50 @@ export function inspect(state: EditorState, styles: Styles): Inspection {
     });
   }
 
+  // Paragraph layout set on the paragraphs themselves (paragraphFormat.ts).
+  const formats = blocks.map((b) => formatOf(b));
+  const blockOverride = (kind: OverrideKind, describe: (f: ParagraphFormat) => string | null, styleSays: string) => {
+    const said = formats.map(describe);
+    const set = said.filter((v): v is string => !!v);
+    if (!set.length) return;
+    const distinct = [...new Set(set)];
+    overrides.push({
+      kind,
+      label: LABELS[kind],
+      value: distinct.length === 1 && set.length === said.length ? distinct[0] : `Mixed: ${[styleSays, ...distinct].join(", ")}`,
+      styleSays,
+    });
+  };
+  blockOverride(
+    "indent",
+    (f) => {
+      const parts: string[] = [];
+      if (f.indentLeft != null) parts.push(`Left ${inchText(f.indentLeft)}`);
+      if (f.indentFirst != null) parts.push(`${f.indentFirst < 0 ? "Hanging" : "First line"} ${inchText(Math.abs(f.indentFirst))}`);
+      if (f.indentRight != null) parts.push(`Right ${inchText(f.indentRight)}`);
+      return parts.length ? parts.join(" · ") : null;
+    },
+    "None",
+  );
+  blockOverride(
+    "spacing",
+    (f) => {
+      const parts: string[] = [];
+      if (f.spaceBefore != null) parts.push(`Before ${f.spaceBefore}pt`);
+      if (f.spaceAfter != null) parts.push(`After ${f.spaceAfter}pt`);
+      return parts.length ? parts.join(" · ") : null;
+    },
+    style?.space_before != null || style?.space_after != null
+      ? [style?.space_before != null && `Before ${style.space_before}pt`, style?.space_after != null && `After ${style.space_after}pt`].filter(Boolean).join(" · ")
+      : "The page's own",
+  );
+  blockOverride("lineSpacing", (f) => (f.lineHeight != null ? String(f.lineHeight) : null), style?.line_height ? String(style.line_height) : "The page's own");
+  blockOverride(
+    "tabStops",
+    (f) => (f.tabStops?.length ? `${f.tabStops.length} stop${f.tabStops.length === 1 ? "" : "s"}` : null),
+    "Every 0.5 in",
+  );
+
   const text = state.doc.textBetween(from, to, " ");
   return {
     from,
@@ -228,6 +291,12 @@ export function resetOverride(editor: Editor, styles: Styles, kind: OverrideKind
     case "alignment":
       chain = chain.unsetTextAlign();
       break;
+    case "indent":
+    case "spacing":
+    case "lineSpacing":
+    case "tabStops":
+      chain = chain.setParagraphFormat(FORMAT_RESET[kind]!);
+      break;
     default:
       chain = chain.unsetMark(kind);
   }
@@ -244,6 +313,7 @@ export function resetAll(editor: Editor, styles: Styles) {
     else if (o.kind === "fontSize") chain = chain.unsetFontSize();
     else if (o.kind === "fontFamily") chain = chain.unsetFontFamily();
     else if (o.kind === "alignment") chain = chain.unsetTextAlign();
+    else if (FORMAT_RESET[o.kind]) chain = chain.setParagraphFormat(FORMAT_RESET[o.kind]!);
     else chain = chain.unsetMark(o.kind);
   }
   chain.setTextSelection({ from: selFrom, to: selTo }).run();

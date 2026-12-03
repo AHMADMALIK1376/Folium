@@ -79,6 +79,9 @@
     "textAlign": "An attribute on heading and paragraph. Markdown cannot express alignment at all.",
     "highlight.color": "The mark itself exports as <mark> and survives; which colour it was does not, so a yellow and a pink highlight come back identical.",
     "styleId": "An attribute on heading and paragraph naming its paragraph style (Title, Caption, the author's own). Markdown has no styles: the paragraph keeps its words and its heading level, and loses the style.",
-    "orderedList.continueFrom": "Which list a numbered list continues. The numbers themselves survive (\"4. \" stays 4); the link does not, so after a round trip the list starts at 4 on its own rather than following the list above."
+    "orderedList.continueFrom": "Which list a numbered list continues. The numbers themselves survive (\"4. \" stays 4); the link does not, so after a round trip the list starts at 4 on its own rather than following the list above.",
+    "paragraph.indent": "indentLeft, indentRight and indentFirst on heading and paragraph. Markdown has no indents: the text keeps its words, and loses where it sits.",
+    "paragraph.spacing": "spaceBefore, spaceAfter and lineHeight on heading and paragraph. Markdown has no spacing: paragraphs come back at the page's own.",
+    "paragraph.tabStops": "Tab stops on heading and paragraph. The tab characters themselves survive in the text; where they stop does not."
   }
 }

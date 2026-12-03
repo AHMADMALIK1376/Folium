@@ -90,6 +90,11 @@ export function styleAtSelection(state: EditorState): string | null {
 export function hasOwnFormatting(state: EditorState): boolean {
   const block = state.selection.$from.parent;
   if (block.attrs.textAlign) return true;
+  // Indents, spacing, line spacing or tab stops of its own (paragraphFormat.ts).
+  for (const key of ["indentLeft", "indentRight", "indentFirst", "spaceBefore", "spaceAfter", "lineHeight"]) {
+    if (block.attrs[key] != null) return true;
+  }
+  if (Array.isArray(block.attrs.tabStops) && block.attrs.tabStops.length) return true;
   let own = false;
   block.forEach((child) => {
     for (const mark of child.marks) {

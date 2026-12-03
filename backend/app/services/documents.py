@@ -5,11 +5,12 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.constants import empty_doc
-from app.core.exceptions import NotFoundError
+from app.core.exceptions import NotFoundError, ValidationError
 from app.models import Document, DocumentShare, User
 from app.schemas.document import DocumentCreate, DocumentUpdate
 from app.services import folders, versions
-from app.services.permissions import Permission, can_edit, can_view, resolve_permission
+from app.services.permissions import Permission, can_edit, can_suggest, can_view, resolve_permission
+from app.services.suggestion_check import only_suggestions
 from app.utils.import_file import doc_to_plain_text
 
 
@@ -94,8 +95,17 @@ async def update_document(
     db: AsyncSession, document_id: UUID, user_id: UUID, data: DocumentUpdate
 ) -> tuple[Document, Permission]:
     document, permission = await get_document(db, document_id, user_id)
-    if not can_edit(permission):
+    if not can_suggest(permission):
         raise NotFoundError("Document not found")
+
+    if permission is Permission.SUGGEST:
+        # Someone who may only suggest changes the content, by suggesting,
+        # and nothing else: not the title, the layout or the styles.
+        others = data.model_fields_set - {"content"}
+        if others:
+            raise ValidationError("You can suggest changes to this document, not edit its title, layout or styles.")
+        if data.content is not None and not only_suggestions(document.content, data.content, str(user_id)):
+            raise ValidationError("You can suggest changes to this document, not edit it directly.")
 
     if data.title is not None:
         document.title = data.title

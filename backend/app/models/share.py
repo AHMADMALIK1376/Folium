@@ -29,7 +29,7 @@ class DocumentShare(Base):
     __table_args__ = (
         UniqueConstraint("document_id", "user_id", name="uq_share_document_user"),
         CheckConstraint(
-            "permission IN ('view', 'comment', 'edit')", name="ck_share_permission"
+            "permission IN ('view', 'comment', 'suggest', 'edit')", name="ck_share_permission"
         ),
         Index("idx_shares_document", "document_id"),
         Index("idx_shares_user", "user_id"),

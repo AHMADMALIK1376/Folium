@@ -15,6 +15,7 @@ import TextAlign from "@tiptap/extension-text-align";
 import { Color, FontFamily, TextStyle } from "@tiptap/extension-text-style";
 import StarterKit from "@tiptap/starter-kit";
 
+import { gated } from "./autoformat";
 import { BookmarkMark } from "./bookmarks";
 import { FontSize } from "./fontSize";
 import { PageBreak } from "./pageBreak";
@@ -75,6 +76,20 @@ function withoutAttributes<T extends AnyExtension>(
   }) as T;
 }
 
+/** StarterKit's extensions with autoformat rules, gated by their own names. */
+const STARTER_RULES = new Set([
+  "bold",
+  "italic",
+  "strike",
+  "code",
+  "heading",
+  "blockquote",
+  "codeBlock",
+  "horizontalRule",
+  "bulletList",
+  "orderedList",
+]);
+
 export function baseExtensions({ withHistory }: { withHistory: boolean }) {
   return [
     // TipTap 3's StarterKit also carries Link, Underline, ListKeymap and
@@ -84,7 +99,15 @@ export function baseExtensions({ withHistory }: { withHistory: boolean }) {
     // document that ends in a heading, list or table, which would rewrite
     // stored documents just by opening them, and ListKeymap changes how
     // Backspace behaves in a list. Neither is a change this upgrade makes.
-    StarterKit.configure({
+    // Every rule that changes text as you type is named and switchable
+    // (autoformat.ts): StarterKit's extensions keep their order and settings,
+    // and each one's input rules ask before firing.
+    StarterKit.extend({
+      addExtensions() {
+        const parent = (this as unknown as { parent?: () => AnyExtension[] }).parent;
+        return (parent?.() ?? []).map((ext) => (STARTER_RULES.has(ext.name) ? gated(ext, ext.name) : ext));
+      },
+    }).configure({
       undoRedo: withHistory ? {} : false,
       listKeymap: false,
       trailingNode: false,
@@ -112,7 +135,7 @@ export function baseExtensions({ withHistory }: { withHistory: boolean }) {
     // reason: the editor offers them, and dropping them on export would lose
     // something the author deliberately applied. <mark>, <sub> and <sup> are
     // understood by every renderer that matters.
-    Highlight.configure({
+    gated(Highlight, "highlight").configure({
       // Colours, not one fixed yellow. The mark still exports as <mark>; the
       // colour rides on it as a style attribute and is the part Markdown
       // cannot carry, which lossy.ts reports before an export drops it.
@@ -120,7 +143,7 @@ export function baseExtensions({ withHistory }: { withHistory: boolean }) {
     }),
     Subscript,
     Superscript,
-    withoutAttributes(Image, ["width", "height"]).configure({
+    gated(withoutAttributes(Image, ["width", "height"]), "image").configure({
       // Block-level only. An inline image inside a paragraph has no Markdown
       // spelling that survives a round trip cleanly, and the editor gains
       // little from it.
@@ -133,7 +156,7 @@ export function baseExtensions({ withHistory }: { withHistory: boolean }) {
     TaskList,
     // Nesting is out of scope this phase, and the Markdown converters would have
     // to learn indentation to carry it.
-    TaskItem.configure({ nested: false }),
+    gated(TaskItem, "taskItem").configure({ nested: false }),
     Table.configure({
       // GFM has no column widths, so a resized column would look right in the
       // editor and vanish on export — a difference the author never asked for

@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useState } from "react";
 
 import { AuthMessage } from "@/components/auth/AuthMessage";
@@ -52,7 +53,13 @@ export default function AccountPage() {
             </dd>
           </div>
         </dl>
-        <p className="mt-6 text-sm text-neutral-500">
+        <p className="mt-6 text-sm">
+          <Link href="/preferences" className="font-medium text-carmine-600 hover:text-carmine-700">
+            Preferences
+          </Link>
+          <span className="text-neutral-500"> · autoformat and other settings that follow you</span>
+        </p>
+        <p className="mt-3 text-sm text-neutral-500">
           This profile was loaded from the Folium API, which verified your
           Supabase token before answering.
         </p>

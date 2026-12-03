@@ -3,6 +3,7 @@ from app.models.comment import Comment
 from app.models.document import Document
 from app.models.folder import Folder
 from app.models.notification import CommentMention, Notification
+from app.models.preferences import UserPreferences
 from app.models.publication import Publication
 from app.models.share import DocumentShare
 from app.models.star import DocumentStar
@@ -21,4 +22,5 @@ __all__ = [
     "Notification",
     "Publication",
     "User",
+    "UserPreferences",
 ]

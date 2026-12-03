@@ -2,7 +2,7 @@ import { NextResponse, type NextRequest } from "next/server";
 
 import { updateSession } from "@/lib/supabase/middleware";
 
-const PROTECTED = ["/account", "/dashboard", "/documents", "/trash"];
+const PROTECTED = ["/account", "/dashboard", "/documents", "/preferences", "/trash"];
 
 // There is no deny-list any more. Phases 2B and 2C carried one so the retired
 // v1 routes returned 404 — its login route minted a session for a seeded

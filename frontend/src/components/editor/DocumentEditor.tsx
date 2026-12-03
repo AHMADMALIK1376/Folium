@@ -103,6 +103,8 @@ import { CommentHighlights } from "@/lib/editor/commentHighlights";
 import { FindReplace } from "@/lib/editor/findReplace";
 import { baseExtensions } from "@/lib/editor/extensions";
 import { listById, ListNumbering, type PastedList } from "@/lib/editor/listNumbering";
+import { Autoformat, undoFired, type Fired } from "@/lib/editor/autoformat";
+import { loadPreferences, preferences, updatePreferences } from "@/lib/preferences";
 import { NumberingChip } from "@/components/editor/NumberingChip";
 import { Pagination, pagesOf, type PageGeometry } from "@/lib/editor/pagination";
 import { useAutosave } from "@/lib/hooks/useAutosave";
@@ -257,6 +259,8 @@ function DocumentEditorSurface({
   const sheetArea = useRef<HTMLDivElement>(null);
   // The paste toast, set once the editor exists (it needs the editor).
   const pastedList = useRef<((list: PastedList) => void) | null>(null);
+  // The first-time autoformat toast, likewise.
+  const autoformatFired = useRef<((fired: Fired) => void) | null>(null);
 
   const editor = useEditor({
     extensions: [
@@ -286,6 +290,12 @@ function DocumentEditorSurface({
       // never renumbers: the pasted list keeps its numbers, and the toast
       // offers to continue it instead.
       ListNumbering.configure({ onPastedList: (list) => pastedList.current?.(list) }),
+      // Autoformat: each rule asks the person's preferences before it fires,
+      // and the first time each fires it says so, with Undo and Turn off.
+      Autoformat.configure({
+        isOn: (id) => !preferences().autoformat.off.includes(id),
+        onFired: (fired) => autoformatFired.current?.(fired),
+      }),
       // Each section's text at its own width, when there is more than one.
       SectionLayout.configure({ base: sectionSetupOf(pageSetup) }),
       ...(collab.enabled && collab.doc
@@ -462,6 +472,64 @@ function DocumentEditorSurface({
       pastedList.current = null;
     };
     // toast is stable.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [editor]);
+
+  // Autoformat: the person's rules, and the toast the first time each fires.
+  useEffect(() => {
+    void loadPreferences();
+  }, []);
+  useEffect(() => {
+    if (!editor) return;
+    autoformatFired.current = (fired) => {
+      const { rule } = fired;
+      // Once per rule per person: after that it happens quietly, and Ctrl+Z or
+      // Backspace straight after undoes it.
+      if (preferences().autoformat.announced.includes(rule.id)) return;
+      void updatePreferences((p) => ({
+        ...p,
+        autoformat: { ...p.autoformat, announced: [...p.autoformat.announced, rule.id] },
+      })).catch(() => undefined);
+      const undo = () => {
+        if (!undoFired(editor, fired)) toast({ message: "The text has changed since. Use Ctrl+Z to undo it." });
+        editor.commands.focus(null, { scrollIntoView: false });
+      };
+      toast({
+        message: rule.changed,
+        actions: [
+          { label: "Undo", onClick: undo },
+          {
+            label: "Turn off",
+            onClick: () => {
+              undo();
+              const turnOn = () =>
+                void updatePreferences((p) => ({
+                  ...p,
+                  autoformat: { ...p.autoformat, off: p.autoformat.off.filter((id) => id !== rule.id) },
+                })).catch(() => undefined);
+              updatePreferences((p) => ({
+                ...p,
+                autoformat: { ...p.autoformat, off: [...new Set([...p.autoformat.off, rule.id])] },
+              })).then(
+                () =>
+                  toast({
+                    message: `${rule.name} autoformat off`,
+                    actions: [
+                      { label: "Undo", onClick: turnOn },
+                      { label: "Settings", onClick: () => router.push("/preferences") },
+                    ],
+                  }),
+                () => toast({ message: "Could not turn it off. Try again in Preferences." }),
+              );
+            },
+          },
+        ],
+      });
+    };
+    return () => {
+      autoformatFired.current = null;
+    };
+    // toast and router are stable.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [editor]);
 

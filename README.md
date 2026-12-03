@@ -90,6 +90,10 @@ v1 was a single Next.js app with mocked auth and a local SQLite file. None of it
   another offers Continue numbering, Restart at 1 or Start at any number (Alt+Shift+N); pasting a
   list never renumbers anything, and the toast offers to continue it. **Headings can be numbered**
   1 / 1.1 / 1.1.1 from the style menu, and the outline and contents list show the same numbers.
+- **Autoformat you can see and switch off.** Typing `1. `, `- `, `## `, `**bold**` and the other
+  shortcuts still formats as you type; the first time each one does, a toast says what changed, with
+  **Undo** (puts back exactly what you typed, even after more typing) and **Turn off**. Every rule is
+  listed in plain words on **Preferences**, with a switch, and follows your account everywhere.
 - **Jump by heading** with the document outline, and see **word count, character count and reading
   time** — for the whole document, or for whatever is selected.
 - **Change the case** of a selection: upper, lower, or Title Case that leaves the small words alone.

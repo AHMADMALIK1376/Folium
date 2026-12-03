@@ -69,12 +69,16 @@ export function ReviewPanel({
   myId,
   clean,
   onCleanChange,
+  onReviewed,
 }: {
   editor: Editor;
   canReview: boolean;
   myId: string | null;
   clean: boolean;
   onCleanChange: (clean: boolean) => void;
+  /** A review was applied by the owner or an editor: how many accepted and
+   *  rejected, for the "Review applied" version (#65). */
+  onReviewed?: (accepted: number, rejected: number) => void;
 }) {
   const toast = useToast();
   const [items, setItems] = useState<Suggestion[]>(() => suggestionsIn(editor.state.doc));
@@ -107,8 +111,9 @@ export function ReviewPanel({
   const shown = filterAuthor ? items.filter((s) => s.authorId === filterAuthor) : items;
   const authorName = authors.find((a) => a.id === filterAuthor)?.name;
 
-  const act = (chosen: Suggestion[], accept: boolean, label: string) => {
+  const act = (chosen: Suggestion[], accept: boolean, label: string, record = true) => {
     if (!review(editor, chosen, accept)) return;
+    if (record && canReview) onReviewed?.(accept ? chosen.length : 0, accept ? 0 : chosen.length);
     toast({
       message: label,
       actions: [{ label: "Undo", onClick: () => editor.chain().focus().undo().run() }],
@@ -116,7 +121,8 @@ export function ReviewPanel({
   };
   const one = (s: Suggestion, accept: boolean) =>
     act([s], accept, `${accept ? "Accepted" : "Rejected"}: ${summary(s)}`);
-  const withdraw = (s: Suggestion) => act([s], false, `Withdrawn: ${summary(s)}`);
+  // A suggester taking back their own is not a review.
+  const withdraw = (s: Suggestion) => act([s], false, `Withdrawn: ${summary(s)}`, false);
   const bulk = (accept: boolean) => {
     const n = shown.length;
     const label = `${accept ? "Accepted" : "Rejected"} ${n} suggestion${n === 1 ? "" : "s"}${authorName ? ` by ${authorName}` : ""}`;

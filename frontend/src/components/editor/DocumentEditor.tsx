@@ -195,9 +195,13 @@ function DocumentEditorSurface({
     if (openComment) setPanel("comments");
   }, [openComment, setPanel]);
 
+  // A review applied since the last save (#65), counted until it is saved.
+  const pendingReview = useRef<{ accepted: number; rejected: number } | null>(null);
+
   const save = useCallback(
     async (patch: DocumentPatch, init?: RequestInit) => {
       const saved = await updateDocument(document.id, patch, init);
+      if (patch.review) pendingReview.current = null;
 
       // Only for a rename, and only after it succeeded. The dashboard shows
       // titles, and Next serves it from the client Router Cache — prefetched
@@ -1206,6 +1210,13 @@ function DocumentEditorSurface({
               myId={collab.user?.id ?? null}
               clean={clean}
               onCleanChange={setClean}
+              onReviewed={(accepted, rejected) => {
+                // With the save of the reviewed text: the server keeps the
+                // text before and after as versions, labelled.
+                const sum = pendingReview.current ?? { accepted: 0, rejected: 0 };
+                pendingReview.current = { accepted: sum.accepted + accepted, rejected: sum.rejected + rejected };
+                schedule({ content: editor.getJSON() as TipTapDoc, review: { ...pendingReview.current } });
+              }}
             />
           </SidePanel>
         )}

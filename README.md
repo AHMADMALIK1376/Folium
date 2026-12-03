@@ -106,6 +106,10 @@ v1 was a single Next.js app with mocked auth and a local SQLite file. None of it
 - **Review** (top bar): every suggestion, by author, to accept or reject one at a time (A / R from the
   keyboard) or all at once, each one undo step; more than 20 at once asks first. **Clean view** shows
   the text as if every suggestion were accepted, without changing it. Suggesters may withdraw their own.
+- **Named versions** in History: name the current text, or any version; named ones are kept for good
+  (the 50-version limit only drops unnamed ones). Restoring keeps what it replaced as a version, so
+  "Restore back" is one click, and never deletes anything later. Applying a review keeps the text
+  before and after, labelled "Review applied · 3 accepted, 1 rejected".
 - **Jump by heading** with the document outline, and see **word count, character count and reading
   time** — for the whole document, or for whatever is selected.
 - **Change the case** of a selection: upper, lower, or Title Case that leaves the small words alone.

@@ -8,7 +8,7 @@ import { cn } from "@/lib/utils";
 
 /** The panels that open beside the document. One at a time (Frontend
  *  Specification §2.6): two side by side would squeeze the page to a column. */
-export type PanelId = "comments" | "attachments" | "layout" | "format";
+export type PanelId = "comments" | "review" | "attachments" | "layout" | "format";
 
 const STORAGE_KEY = "folium.editor.panel";
 

@@ -968,3 +968,17 @@
   border-radius: 2px;
   background: var(--folium-author);
 }
+
+/* Clean view (#64): the text as if every suggestion were accepted. Deleted
+   text hidden, inserted text plain, no bars. Only how it looks. */
+.folium-clean-view .folium-prose del.folium-suggestion-delete {
+  display: none;
+}
+.folium-clean-view .folium-prose ins.folium-suggestion-insert,
+.folium-clean-view .folium-prose .folium-suggestion-format {
+  color: inherit;
+  text-decoration: none;
+}
+.folium-clean-view .folium-prose .folium-has-suggestion::before {
+  display: none;
+}

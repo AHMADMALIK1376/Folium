@@ -334,6 +334,17 @@
   margin-top: 0.75em;
 }
 
+/* A tab, drawn to its stop (paragraphFormat.ts sets each one's width). Zero
+   tab-size inside, so the character itself adds nothing to that width. */
+.folium-prose {
+  tab-size: 4;
+}
+.folium-prose .folium-tab {
+  display: inline-block;
+  tab-size: 0;
+  white-space: pre;
+}
+
 .folium-prose h1 {
   font-family: var(--font-heading);
   font-size: 1.75rem;

@@ -145,3 +145,31 @@ describe("update style to match", () => {
     expect(taken).toEqual(["italic"]);
   });
 });
+
+describe("paragraph layout as overrides (#61)", () => {
+  it("lists indents, spacing, line spacing and tab stops, each with its own reset", () => {
+    const e = make([
+      {
+        type: "paragraph",
+        attrs: { indentLeft: 0.5, indentFirst: -0.25, spaceAfter: 6, lineHeight: 1.5, tabStops: [{ pos: 2, align: "left" }] },
+        content: [{ type: "text", text: "Fees" }],
+      },
+    ]);
+    e.commands.setTextSelection(2);
+    const i = inspect(e.state, stylesIn(e.state));
+    expect(i.overrides.map((o) => [o.label, o.value])).toEqual([
+      ["Indents", "Left 0.5 in · Hanging 0.25 in"],
+      ["Spacing", "After 6pt"],
+      ["Line spacing", "1.5"],
+      ["Tab stops", "1 stop"],
+    ]);
+    resetOverride(e, stylesIn(e.state), "spacing");
+    expect(kinds(e)).toEqual(["indent", "lineSpacing", "tabStops"]);
+    resetAll(e, stylesIn(e.state));
+    expect(kinds(e)).toEqual([]);
+    // Undo brings them back. (Both resets fall in one undo group here, typed
+    // within half a second of each other, so all four return.)
+    e.commands.undo();
+    expect(kinds(e)).toEqual(expect.arrayContaining(["indent", "lineSpacing", "tabStops"]));
+  });
+});

@@ -104,6 +104,9 @@ import { FindReplace } from "@/lib/editor/findReplace";
 import { baseExtensions } from "@/lib/editor/extensions";
 import { listById, ListNumbering, type PastedList } from "@/lib/editor/listNumbering";
 import { Autoformat, undoFired, type Fired } from "@/lib/editor/autoformat";
+import { ParagraphFormat } from "@/lib/editor/paragraphFormat";
+import { ParagraphDialog } from "@/components/editor/ParagraphControls";
+import { Ruler } from "@/components/editor/Ruler";
 import { loadPreferences, preferences, updatePreferences } from "@/lib/preferences";
 import { NumberingChip } from "@/components/editor/NumberingChip";
 import { Pagination, pagesOf, type PageGeometry } from "@/lib/editor/pagination";
@@ -292,6 +295,8 @@ function DocumentEditorSurface({
       ListNumbering.configure({ onPastedList: (list) => pastedList.current?.(list) }),
       // Autoformat: each rule asks the person's preferences before it fires,
       // and the first time each fires it says so, with Undo and Turn off.
+      // Tab, Shift+Tab and tabs drawn to their stops.
+      ParagraphFormat,
       Autoformat.configure({
         isOn: (id) => !preferences().autoformat.off.includes(id),
         onFired: (fired) => autoformatFired.current?.(fired),
@@ -532,6 +537,21 @@ function DocumentEditorSurface({
     // toast and router are stable.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [editor]);
+
+  // The Paragraph dialog, from the spacing menu or Ctrl+Alt+P.
+  const [paragraphDialog, setParagraphDialog] = useState(false);
+  useEffect(() => {
+    if (!editable) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.ctrlKey && event.altKey && !event.shiftKey && !event.metaKey && event.code === "KeyP") {
+        event.preventDefault();
+        setParagraphDialog(true);
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [editable]);
+  const sheetScroller = useRef<HTMLDivElement>(null);
 
   // Ctrl+Alt+I opens or closes the Format Inspector. Not Ctrl+Shift+I, which
   // Chrome and Edge keep for their developer tools before a page sees it.
@@ -918,6 +938,7 @@ function DocumentEditorSurface({
                 />
               ),
             }}
+            paragraph={{ onOpenSettings: () => setParagraphDialog(true) }}
             layout={{
               label: `${PAGE_SIZE_LABELS[shownSetup.size]} · ${presetNameFor(shownSetup.margins) ?? "Custom"}`,
               open: panel === "layout",
@@ -1005,7 +1026,14 @@ function DocumentEditorSurface({
 
           {/* Positioned relative so the slash menu can hang off the editor rather
               than the page, and rendered only for editors. */}
-          <div className="overflow-x-auto print:overflow-visible">
+          {/* The ruler: page view, for anyone who may edit, on a screen wide
+              enough for it. Sticky, so it stays in sight while writing. */}
+          {editor && editable && view === "page" && !hfTarget && (
+            <div data-print-hide className="sticky top-0 z-20 hidden bg-canvas/95 sm:block">
+              <Ruler editor={editor} scroller={sheetScroller} />
+            </div>
+          )}
+          <div ref={sheetScroller} className="overflow-x-auto print:overflow-visible">
             {/* On a large screen the area takes the sheet's width and scrolls
                 sideways if it must: a landscape page beside an open panel is
                 wider than the space left, and capping it there would print one
@@ -1065,6 +1093,9 @@ function DocumentEditorSurface({
               )}
               {editor && editable && <SlashMenu editor={editor} />}
               {editor && editable && !hfTarget && <NumberingChip editor={editor} container={sheetArea} />}
+              {editor && editable && (
+                <ParagraphDialog editor={editor} open={paragraphDialog} onOpenChange={setParagraphDialog} />
+              )}
             </div>
           </div>
         </main>

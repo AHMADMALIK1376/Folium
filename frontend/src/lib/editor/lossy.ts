@@ -25,6 +25,10 @@ export function lossyFormattingIn(doc: unknown): string[] {
     if (record.attrs?.textAlign) found.add("alignment");
     if (record.attrs?.styleId) found.add("paragraph styles");
     if (record.attrs?.continueFrom) found.add("list continuation");
+    for (const key of ["indentLeft", "indentRight", "indentFirst", "spaceBefore", "spaceAfter", "lineHeight"]) {
+      if (record.attrs?.[key] != null) found.add("paragraph spacing and indents");
+    }
+    if (Array.isArray(record.attrs?.tabStops) && record.attrs.tabStops.length) found.add("tab stops");
 
     for (const mark of record.marks ?? []) {
       // A highlight itself travels fine -- it exports as <mark>. Its colour
@@ -46,7 +50,7 @@ export function lossyFormattingIn(doc: unknown): string[] {
 
   // A stable order, so the sentence reads the same way every time rather than
   // reshuffling with whatever the document happened to contain first.
-  return ["colour", "highlight colour", "text size", "fonts", "alignment", "paragraph styles", "list continuation"].filter((name) =>
+  return ["colour", "highlight colour", "text size", "fonts", "alignment", "paragraph styles", "paragraph spacing and indents", "tab stops", "list continuation"].filter((name) =>
     found.has(name),
   );
 }

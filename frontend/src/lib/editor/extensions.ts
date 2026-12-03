@@ -22,6 +22,7 @@ import { PageBreak } from "./pageBreak";
 import { SectionBreak } from "./sectionBreak";
 import { StyleAttribute } from "./documentStyles";
 import { ListNumberingAttributes } from "./listNumbering";
+import { ParagraphFormatAttributes } from "./paragraphFormat";
 import { TableOfContents } from "./tableOfContents";
 
 /** The protocols a link may use.
@@ -208,6 +209,9 @@ export function baseExtensions({ withHistory }: { withHistory: boolean }) {
     // it by (listNumbering.ts). Its start number travels in Markdown; the
     // link does not, and the export says so.
     ListNumberingAttributes,
+    // Indents, spacing, line spacing and tab stops set on a paragraph itself
+    // (paragraphFormat.ts). Lost on Markdown export, and said so.
+    ParagraphFormatAttributes,
     TextAlign.configure({
       // Headings and paragraphs only. Alignment on a list item or a table cell
       // is a different question with its own answers, and this is wide enough.

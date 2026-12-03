@@ -21,6 +21,9 @@ async function threeOverrides(page: Page) {
   // catching up with the new selection can land nowhere.
   await expect(async () => {
     await body(page).locator("h2", { hasText: "Phase one" }).click();
+    // Home straight after a click or typing can lose a race with page view's
+    // own redraw (it puts the caret back), so let it settle first.
+    await page.waitForTimeout(400);
     await page.keyboard.press("Home");
     await page.keyboard.press("Shift+End");
     await page.getByRole("combobox", { name: "Font size" }).selectOption("18");

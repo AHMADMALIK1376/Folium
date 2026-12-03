@@ -19,7 +19,7 @@ test("a document downloads as Markdown, with its formatting", async ({ page }) =
   await (await tool(page, "Heading 1")).click();
   await page.keyboard.type("Quarterly notes");
   await page.keyboard.press("Enter");
-  await page.getByRole("button", { name: /paragraph/i }).click();
+  await page.getByRole("button", { name: /^paragraph style/i }).click();
   await page.keyboard.type("A plain sentence.");
   await page.keyboard.press("Enter");
   await page.getByRole("button", { name: /bulleted list/i }).click();

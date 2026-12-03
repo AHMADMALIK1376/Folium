@@ -111,3 +111,14 @@ def test_title_from_filename_falls_back_when_empty():
 def test_doc_to_plain_text_flattens_all_text():
     doc = markdown_to_doc("# Title\n\nSome **bold** text")
     assert doc_to_plain_text(doc) == "Title\nSome bold text"
+
+
+def test_an_ordered_list_keeps_the_number_it_starts_at():
+    doc = markdown_to_doc("4. fourth\n5. fifth")
+    assert doc["content"][0]["attrs"] == {"start": 4}
+
+
+def test_an_ordered_list_from_one_carries_no_start():
+    """Starting at 1 is the default, and documents from before #60 never said so."""
+    doc = markdown_to_doc("1. first")
+    assert "attrs" not in doc["content"][0]

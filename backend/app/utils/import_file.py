@@ -5,7 +5,7 @@ from app.core.constants import empty_doc
 
 HEADING_RE = re.compile(r"^(#{1,3})\s+(.*)$")
 BULLET_RE = re.compile(r"^[-*]\s+(.*)$")
-NUMBERED_RE = re.compile(r"^\d+\.\s+(.*)$")
+NUMBERED_RE = re.compile(r"^(\d+)\.\s+(.*)$")
 BOLD_RE = re.compile(r"(?<!\\)\*\*(.+?)(?<!\\)\*\*")
 ITALIC_RE = re.compile(r"(?<!\\)(?<!\*)\*(?!\*)(.+?)(?<!\\)\*(?!\*)")
 QUOTE_RE = re.compile(r"^>\s?(.*)$")
@@ -521,7 +521,12 @@ def markdown_to_doc(md: str) -> dict[str, Any]:
             if list_node is None or list_node["type"] != "orderedList":
                 close_list()
                 list_node = {"type": "orderedList", "content": []}
-            list_node["content"].append(_list_item(numbered.group(1)))
+                # The number the list starts at is part of it (#60): "4." is a
+                # list that continues one above it, and must come back as 4.
+                start = int(numbered.group(1))
+                if start != 1 and start <= 9999:
+                    list_node["attrs"] = {"start": start}
+            list_node["content"].append(_list_item(numbered.group(2)))
         elif line.strip() == "":
             close_list()
         else:
@@ -973,10 +978,15 @@ def doc_to_markdown(doc: dict[str, Any]) -> str:
             items = items if isinstance(items, list) else []
             # Numbered in sequence rather than "1." repeated: re-importing is
             # identical either way, but a person reads this file.
+            # From the list's own start (#60): a list restarted at 5, or one
+            # continuing the list above, reads as it does on the page.
+            attrs = block.get("attrs")
+            start = attrs.get("start") if isinstance(attrs, dict) else None
+            start = start if isinstance(start, int) and 0 <= start <= 9999 else 1
             chunks.append(
                 "\n".join(
                     f"{index}. {_list_item_text(item)}"
-                    for index, item in enumerate(items, start=1)
+                    for index, item in enumerate(items, start=start)
                 )
             )
 

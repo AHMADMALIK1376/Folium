@@ -55,6 +55,7 @@ import {
 import { pageName, SectionLayout, sectionAtCaret, sectionsIn } from "@/lib/editor/sectionLayout";
 import { changesPageSetup, onlyPageSetup, PageSetupState, pageSetupIn } from "@/lib/editor/pageSetupState";
 import { LayoutPanel } from "@/components/editor/LayoutPanel";
+import { FormatInspector } from "@/components/editor/FormatInspector";
 import { StyleDialog, StyleMenu, styleBoxText } from "@/components/editor/StyleMenu";
 import { changesStyles, DocumentStyles, onlyStyles, REMOTE_STYLES, stylesIn } from "@/lib/editor/documentStyles";
 import {
@@ -162,6 +163,8 @@ function DocumentEditorSurface({
     "comments",
     ...(document.attachments_enabled ? (["attachments"] as const) : []),
     ...(canEdit(document) ? (["layout"] as const) : []),
+    // Anyone may ask why text looks as it does; only editors get the resets.
+    "format",
   ];
   const { panel, setPanel, toggle: togglePanel } = usePanel(available);
   // Clicking a highlighted passage brings its thread forward, so the panel
@@ -424,6 +427,19 @@ function DocumentEditorSurface({
     // toast is stable; listed values are what the connection depends on.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [collab.enabled, collab.doc, collab.provider, editor, editable]);
+
+  // Ctrl+Alt+I opens or closes the Format Inspector. Not Ctrl+Shift+I, which
+  // Chrome and Edge keep for their developer tools before a page sees it.
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (event.ctrlKey && event.altKey && !event.shiftKey && !event.metaKey && event.code === "KeyI") {
+        event.preventDefault();
+        togglePanel("format");
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [togglePanel]);
 
   /** Changes styles as one undo step, with a toast offering Undo. */
   const changeStyles = (next: Styles, message: string) => {
@@ -718,6 +734,7 @@ function DocumentEditorSurface({
               {editable && (
                 <MenuItem onSelect={() => setPanel("layout")}>Layout</MenuItem>
               )}
+              <MenuItem onSelect={() => setPanel("format")}>Format inspector</MenuItem>
               {editable && (
                 <MenuItem onSelect={() => openHeaderFooter({ kind: "header", page: 1 })}>
                   Header &amp; footer
@@ -781,7 +798,9 @@ function DocumentEditorSurface({
             editor={editor}
             documentId={document.id}
             styles={{
-              label: styleBoxText(styles, styleAtSelection(editor.state), hasOwnFormatting(editor.state)),
+              label: styleBoxText(styles, styleAtSelection(editor.state), false),
+              own: hasOwnFormatting(editor.state),
+              onInspect: () => setPanel("format"),
               menu: (
                 <StyleMenu
                   editor={editor}
@@ -955,6 +974,24 @@ function DocumentEditorSurface({
             />
           </SidePanel>
         )}
+        {panel === "format" && editor && (
+          <SidePanel label="Format" onClose={() => setPanel(null)}>
+            <FormatInspector
+              editor={editor}
+              styles={styles}
+              editable={editable}
+              usage={usage}
+              onModifyStyle={(id) => setStyleDialog({ open: true, id, draft: styles[id] })}
+              onUpdated={(name, taken) =>
+                toast({
+                  message: `${name} updated to match · ${usage[styleAtSelection(editor.state) ?? ""] ?? 0} paragraphs follow it`,
+                  actions: [{ label: "Undo", onClick: () => editor.chain().focus().undo().run() }],
+                })
+              }
+            />
+          </SidePanel>
+        )}
+
         {panel === "layout" && editable && editor && (
           <SidePanel label="Layout" onClose={() => setPanel(null)}>
             <LayoutPanel

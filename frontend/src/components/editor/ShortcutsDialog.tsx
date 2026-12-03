@@ -58,6 +58,7 @@ const GROUPS: { heading: string; items: [string, string][] }[] = [
       ["Mod + Z", "Undo"],
       ["Mod + Shift + Z", "Redo"],
       ["Mod + K", "Link"],
+      ["Ctrl + Alt + I", "Format inspector"],
     ],
   },
   {

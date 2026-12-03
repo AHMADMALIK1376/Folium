@@ -96,7 +96,14 @@ export function EditorToolbar({
   layout?: { label: string; open: boolean; onToggle: () => void };
   /** The document's styles (StyleMenu), and what the style box says. Omitted
    *  in tests that only exercise the formatting buttons. */
-  styles?: { menu: React.ReactNode; label: string };
+  styles?: {
+    menu: React.ReactNode;
+    label: string;
+    /** The paragraph has formatting of its own on top of its style: a "+"
+     *  beside the box opens the Format Inspector. */
+    own?: boolean;
+    onInspect?: () => void;
+  };
 }) {
   const block = currentBlock(editor);
 
@@ -193,6 +200,18 @@ export function EditorToolbar({
           </>
         )}
       </ToolbarGroup>
+      {styles?.own && styles.onInspect && (
+        <button
+          type="button"
+          aria-label="Formatting of its own: open the Format inspector"
+          title="Formatting of its own on top of the style (Ctrl+Alt+I)"
+          onMouseDown={(event) => event.preventDefault()}
+          onClick={styles.onInspect}
+          className="-ml-0.5 flex h-5 shrink-0 items-center rounded-sm bg-carmine-100 px-1.5 text-micro font-bold text-carmine-700 hover:bg-carmine-50 focus-visible:outline-2 focus-visible:outline-carmine-500"
+        >
+          +
+        </button>
+      )}
 
       <FormattingControls editor={editor} />
 

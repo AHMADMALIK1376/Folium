@@ -105,6 +105,7 @@ import { baseExtensions } from "@/lib/editor/extensions";
 import { listById, ListNumbering, type PastedList } from "@/lib/editor/listNumbering";
 import { Autoformat, undoFired, type Fired } from "@/lib/editor/autoformat";
 import { ParagraphFormat } from "@/lib/editor/paragraphFormat";
+import { isSuggesting, Suggestions } from "@/lib/editor/suggestions";
 import { ParagraphDialog } from "@/components/editor/ParagraphControls";
 import { Ruler } from "@/components/editor/Ruler";
 import { loadPreferences, preferences, updatePreferences } from "@/lib/preferences";
@@ -262,6 +263,9 @@ function DocumentEditorSurface({
   const sheetArea = useRef<HTMLDivElement>(null);
   // The paste toast, set once the editor exists (it needs the editor).
   const pastedList = useRef<((list: PastedList) => void) | null>(null);
+  // Who suggestions are recorded as: the signed-in person, once known.
+  const suggestAuthor = useRef({ id: "", name: "Someone" });
+  suggestAuthor.current = { id: collab.user?.id ?? "", name: collab.user?.display_name || "Someone" };
   // The first-time autoformat toast, likewise.
   const autoformatFired = useRef<((fired: Fired) => void) | null>(null);
 
@@ -297,6 +301,10 @@ function DocumentEditorSurface({
       // and the first time each fires it says so, with Undo and Turn off.
       // Tab, Shift+Tab and tabs drawn to their stops.
       ParagraphFormat,
+      // Suggest mode: edits recorded as suggestions, with who made them.
+      Suggestions.configure({
+        author: () => ({ id: suggestAuthor.current.id, name: suggestAuthor.current.name }),
+      }),
       Autoformat.configure({
         isOn: (id) => !preferences().autoformat.off.includes(id),
         onFired: (fired) => autoformatFired.current?.(fired),
@@ -860,6 +868,11 @@ function DocumentEditorSurface({
                 <MenuItem onSelect={() => setPanel("layout")}>Layout</MenuItem>
               )}
               <MenuItem onSelect={() => setPanel("format")}>Format inspector</MenuItem>
+              {editable && editor && (
+                <MenuItem onSelect={() => editor.chain().focus().setSuggesting(!isSuggesting(editor.state)).run()}>
+                  {isSuggesting(editor.state) ? "Stop suggesting" : "Suggest changes"}
+                </MenuItem>
+              )}
               {editable && (
                 <MenuItem onSelect={() => openHeaderFooter({ kind: "header", page: 1 })}>
                   Header &amp; footer
@@ -1173,6 +1186,12 @@ function DocumentEditorSurface({
       >
         <PageIndicator editor={editor} />
         <DocumentStats editor={editor} />
+        {/* No hidden modes: while suggesting, the chip says so and turns it off. */}
+        {editor && editable && isSuggesting(editor.state) && (
+          <Chip variant="mode" onDismiss={() => editor.chain().focus().setSuggesting(false).run()}>
+            Suggesting
+          </Chip>
+        )}
         {!editable && (
           <Chip variant="style">{document.permission === "comment" ? "Commenting" : "Viewing"}</Chip>
         )}

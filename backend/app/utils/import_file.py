@@ -576,6 +576,33 @@ def title_from_filename(filename: str) -> str:
     return cleaned or "Imported document"
 
 
+SUGGESTION_DELETE = "suggestionDelete"
+
+
+def as_accepted(node: Any) -> Any:
+    """The document as it reads with every pending suggestion accepted (#62):
+    text someone proposed deleting is left out, text they proposed adding is
+    kept. A copy; the stored document is untouched.
+
+    Markdown and plain text have no way to show a suggestion, so they show the
+    outcome. The export dialog says so before it writes the file, and search and
+    word counts follow the same reading.
+    """
+    if not isinstance(node, dict):
+        return node
+    content = node.get("content")
+    if not isinstance(content, list):
+        return node
+    kept = []
+    for child in content:
+        if isinstance(child, dict) and child.get("type") == "text":
+            marks = child.get("marks")
+            if isinstance(marks, list) and any(isinstance(m, dict) and m.get("type") == SUGGESTION_DELETE for m in marks):
+                continue
+        kept.append(as_accepted(child))
+    return {**node, "content": kept}
+
+
 def doc_to_plain_text(doc: dict[str, Any]) -> str:
     """Flatten a TipTap document to plain text, one line per block node.
 
@@ -583,6 +610,7 @@ def doc_to_plain_text(doc: dict[str, Any]) -> str:
     even though the schema layer validates content first — belt-and-braces
     so this can never raise on unexpected input.
     """
+    doc = as_accepted(doc)
     lines: list[str] = []
 
     def walk(node: dict[str, Any]) -> str:
@@ -895,6 +923,8 @@ def doc_to_markdown(doc: dict[str, Any]) -> str:
     Defensive against malformed shapes for the same reason `doc_to_plain_text`
     is — the schema layer validates first, so this is belt-and-braces.
     """
+    # Pending suggestions as if accepted: Markdown cannot show them (#62).
+    doc = as_accepted(doc)
     blocks = doc.get("content") if isinstance(doc, dict) else None
     if not isinstance(blocks, list):
         return ""

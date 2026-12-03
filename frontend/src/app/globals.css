@@ -937,3 +937,34 @@
   overflow: hidden;
   text-overflow: ellipsis;
 }
+
+/* Suggestions (#62): inserted text underlined green, deleted text struck red,
+   proposed formatting dotted in the author's colour, and a bar in the margin,
+   in that author's colour, beside every paragraph that holds one. The colours
+   are the page's, kept on paper and in print. */
+.folium-prose ins.folium-suggestion-insert {
+  color: var(--fo-suggest-add);
+  text-decoration: underline 2px var(--fo-suggest-add);
+  text-underline-offset: 3px;
+}
+.folium-prose del.folium-suggestion-delete {
+  color: var(--fo-suggest-del);
+  text-decoration: line-through 1.5px var(--fo-suggest-del);
+}
+.folium-prose .folium-suggestion-format {
+  text-decoration: underline dotted 2px var(--folium-author);
+  text-underline-offset: 3px;
+}
+.folium-prose .folium-has-suggestion {
+  position: relative;
+}
+.folium-prose .folium-has-suggestion::before {
+  content: "";
+  position: absolute;
+  top: 0.15em;
+  bottom: 0.15em;
+  left: -14px;
+  width: 3px;
+  border-radius: 2px;
+  background: var(--folium-author);
+}

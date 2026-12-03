@@ -40,6 +40,11 @@ export default async function AppLayout({ children }: { children: React.ReactNod
           <div className="flex items-center gap-4">
             {/* Before the account link, because it is the thing that changes. */}
             <NotificationBell />
+            {/* Not on a phone, where the header has no room for it: Account
+                links to it there. */}
+            <Link href="/preferences" className="hidden text-body text-ink-600 hover:text-carmine-700 sm:inline">
+              Preferences
+            </Link>
             <Link href="/account" className="text-body text-ink-600 hover:text-carmine-700">
               Account
             </Link>

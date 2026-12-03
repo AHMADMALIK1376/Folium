@@ -1,4 +1,5 @@
 import { Node } from "@tiptap/core";
+import { closeHistory } from "@tiptap/pm/history";
 import { TextSelection } from "@tiptap/pm/state";
 
 import { describeSection, sectionsOf, sectionIndexAt, type SectionSetup } from "./sections";
@@ -107,6 +108,8 @@ export const SectionBreak = Node.create({
           if (dispatch) {
             // This break and no other: a section's setup is its own.
             tr.setNodeMarkup(section.from, undefined, { ...setup, margins: { ...setup.margins } });
+            // One undo step of its own, like a change to the first section.
+            closeHistory(tr);
             dispatch(tr);
           }
           return true;

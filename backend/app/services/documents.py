@@ -145,6 +145,10 @@ async def update_document(
             data.page_setup.model_dump(exclude_none=True) if data.page_setup is not None else None
         )
 
+    # Styles are formatting too, so anyone who may edit may change them.
+    if "styles" in data.model_fields_set:
+        document.styles = data.styles.model_dump() if data.styles is not None else None
+
     await db.commit()
     await db.refresh(document)
     return document, permission

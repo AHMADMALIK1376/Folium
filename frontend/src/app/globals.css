@@ -916,3 +916,13 @@
     width: auto !important;
   }
 }
+
+/* Style previews in the style menu (StyleMenu.tsx) are drawn by the document's
+   own stylesheet, so they show exactly what the page will; only the spacing
+   around each one is the menu's. */
+.folium-style-preview > * {
+  margin: 0 !important;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}

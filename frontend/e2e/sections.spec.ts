@@ -13,8 +13,10 @@ const body = (page: Page) => page.getByRole("textbox", { name: "Document body" }
 const para = (page: Page, text: string) => body(page).locator("p", { hasText: text });
 const widthOf = async (page: Page, text: string) => (await para(page, text).boundingBox())!.width;
 
+/** Opens the Layout panel, if it is not open already. */
 async function pageSetup(page: Page) {
-  await page.getByRole("button", { name: "Page setup" }).click();
+  const toggle = page.getByRole("button", { name: "Layout", exact: true });
+  if ((await toggle.getAttribute("aria-pressed")) !== "true") await toggle.click();
 }
 
 async function saved(page: Page) {
@@ -29,9 +31,8 @@ async function reportWithLandscapeTable(page: Page) {
   await page.keyboard.type("The wide table, in landscape.");
 
   await pageSetup(page);
-  await expect(page.getByText(/Section 2 of 2 · changes apply to this section only/)).toBeVisible();
-  await page.getByRole("combobox", { name: "Orientation" }).selectOption("landscape");
-  await page.keyboard.press("Escape");
+  await expect(page.getByRole("combobox", { name: "Applies to" })).toHaveValue("1");
+  await page.getByRole("button", { name: "Landscape" }).click();
 }
 
 test.beforeEach(async ({ page }) => {
@@ -72,9 +73,8 @@ test("section settings never leak to other sections", async ({ page }) => {
   // Narrow margins for the first section only.
   await para(page, "The report").click();
   await pageSetup(page);
-  await expect(page.getByText(/Section 1 of 2/)).toBeVisible();
+  await expect(page.getByRole("combobox", { name: "Applies to" })).toHaveValue("0");
   await page.getByRole("group", { name: "Margin presets" }).getByRole("button", { name: /Narrow/ }).click();
-  await page.keyboard.press("Escape");
 
   // The report widens by an inch; the landscape section is exactly as it was.
   await expect.poll(() => widthOf(page, "The report")).toBeGreaterThan(690);

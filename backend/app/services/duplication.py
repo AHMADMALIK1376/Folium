@@ -101,6 +101,8 @@ async def duplicate(
         content=original.content,
         content_text=original.content_text,
         page_setup=original.page_setup,
+        # A template's styles are part of what it offers.
+        styles=original.styles,
     )
     db.add(copy)
     # The copy needs an id before an attachment can point at it.

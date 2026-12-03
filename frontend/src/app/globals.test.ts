@@ -85,6 +85,8 @@ describe("design tokens", () => {
 const HEX_ALLOWED = new Set([
   "components/editor/FormattingControls.tsx",
   "lib/collab/color.ts",
+  // A document's paragraph styles: content colours, printed as chosen.
+  "lib/editor/styles.ts",
   "lib/design/tokens.ts",
 ]);
 

@@ -140,7 +140,13 @@ export interface DocumentDetail extends DocumentSummary {
    *  same as a document deliberately set to A4: only one of those stays in
    *  step if the default ever changes. */
   page_setup: PageSetupWire | null;
+  /** The paragraph styles; null until one is changed (the default set). */
+  styles?: StylesWire | null;
 }
+
+/** A document's paragraph styles, by id (lib/editor/styles.ts has the shape;
+ *  backend app/schemas/styles.py bounds it). */
+export type StylesWire = Record<string, Record<string, unknown> & { name: string }>;
 
 /** How a document sits on paper, as the API spells it.
  *

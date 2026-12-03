@@ -184,7 +184,9 @@ export function HeaderFooterOverlay({
     const el = root?.querySelector<HTMLElement>(
       `.folium-hf-${target.kind}[data-hf-page="${target.page}"]`,
     );
-    if (!root || !el) return setBox(null);
+    // Keep the last place if the header is being redrawn this moment: closing
+    // the editor under the caret would lose what is being typed.
+    if (!root || !el) return;
     const outer = root.getBoundingClientRect();
     const r = el.getBoundingClientRect();
     setBox({ left: r.left - outer.left, top: r.top - outer.top, width: r.width });

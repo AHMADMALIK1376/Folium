@@ -12,17 +12,16 @@ import {
   Redo2Icon,
   RemoveFormattingIcon,
   Undo2Icon,
+  LayoutTemplateIcon as LayoutIcon,
 } from "lucide-react";
 
 import { AlignmentControls, FormattingControls } from "@/components/editor/FormattingControls";
 import { ImageButton } from "@/components/editor/ImageButton";
 import { InsertControls } from "@/components/editor/InsertControls";
 import { LinkDialog } from "@/components/editor/LinkDialog";
-import { PageSetupControl } from "@/components/editor/PageSetupControl";
 import { IconButton } from "@/components/ui/icon-button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Tooltip } from "@/components/ui/tooltip";
-import type { PageSetup } from "@/lib/editor/pageSetup";
 import { changeCase } from "@/lib/editor/document";
 import { cn } from "@/lib/utils";
 
@@ -87,17 +86,17 @@ function Divider() {
 export function EditorToolbar({
   editor,
   documentId,
-  pageSetup,
-  onPageSetupChange,
-  pageSetupSection,
+  layout,
+  styles,
 }: {
   editor: Editor;
   documentId: string;
-  /** Omitted in tests that only exercise the formatting buttons. */
-  pageSetup?: PageSetup;
-  onPageSetupChange?: (next: PageSetup) => void;
-  /** Which section the page setup is for, when there are several. */
-  pageSetupSection?: string;
+  /** The Layout panel's toggle, showing the paper and margins in force ("A4 ·
+   *  Normal"). Omitted in tests that only exercise the formatting buttons. */
+  layout?: { label: string; open: boolean; onToggle: () => void };
+  /** The document's styles (StyleMenu), and what the style box says. Omitted
+   *  in tests that only exercise the formatting buttons. */
+  styles?: { menu: React.ReactNode; label: string };
 }) {
   const block = currentBlock(editor);
 
@@ -135,49 +134,64 @@ export function EditorToolbar({
 
       <Divider />
 
-      <ToolbarGroup label="Paragraph style" text={block} wide closeOnPick>
-        <ToolbarButton
-          label="Paragraph"
-          active={editor.isActive("paragraph")}
-          onClick={() => editor.chain().focus().setParagraph().run()}
-        >
-          ¶
-        </ToolbarButton>
-        <ToolbarButton
-          label="Heading 1"
-          active={editor.isActive("heading", { level: 1 })}
-          onClick={() => editor.chain().focus().toggleHeading({ level: 1 }).run()}
-        >
-          H1
-        </ToolbarButton>
-        <ToolbarButton
-          label="Heading 2"
-          active={editor.isActive("heading", { level: 2 })}
-          onClick={() => editor.chain().focus().toggleHeading({ level: 2 }).run()}
-        >
-          H2
-        </ToolbarButton>
-        <ToolbarButton
-          label="Heading 3"
-          active={editor.isActive("heading", { level: 3 })}
-          onClick={() => editor.chain().focus().toggleHeading({ level: 3 }).run()}
-        >
-          H3
-        </ToolbarButton>
-        <ToolbarButton
-          label="Quote"
-          active={editor.isActive("blockquote")}
-          onClick={() => editor.chain().focus().toggleBlockquote().run()}
-        >
-          &rdquo;
-        </ToolbarButton>
-        <ToolbarButton
-          label="Code block"
-          active={editor.isActive("codeBlock")}
-          onClick={() => editor.chain().focus().toggleCodeBlock().run()}
-        >
-          <span className="font-mono text-xs">{"{ }"}</span>
-        </ToolbarButton>
+      <ToolbarGroup label="Paragraph style" text={styles?.label ?? block} wide closeOnPick>
+        {styles ? (
+          <div className="grid gap-1">
+            {styles.menu}
+            {/* Blocks rather than styles: a quote and a code block are kinds
+                of container, and Markdown knows them. */}
+            <div className="flex gap-1 border-t border-line px-1.5 pt-1.5">
+              <ToolbarButton
+                label="Quote"
+                active={editor.isActive("blockquote")}
+                onClick={() => editor.chain().focus().toggleBlockquote().run()}
+              >
+                &rdquo;
+              </ToolbarButton>
+              <ToolbarButton
+                label="Code block"
+                active={editor.isActive("codeBlock")}
+                onClick={() => editor.chain().focus().toggleCodeBlock().run()}
+              >
+                <span className="font-mono text-xs">{"{ }"}</span>
+              </ToolbarButton>
+            </div>
+          </div>
+        ) : (
+          <>
+            <ToolbarButton
+              label="Paragraph"
+              active={editor.isActive("paragraph")}
+              onClick={() => editor.chain().focus().setParagraph().run()}
+            >
+              ¶
+            </ToolbarButton>
+            {([1, 2, 3] as const).map((level) => (
+              <ToolbarButton
+                key={level}
+                label={`Heading ${level}`}
+                active={editor.isActive("heading", { level })}
+                onClick={() => editor.chain().focus().toggleHeading({ level }).run()}
+              >
+                H{level}
+              </ToolbarButton>
+            ))}
+            <ToolbarButton
+              label="Quote"
+              active={editor.isActive("blockquote")}
+              onClick={() => editor.chain().focus().toggleBlockquote().run()}
+            >
+              &rdquo;
+            </ToolbarButton>
+            <ToolbarButton
+              label="Code block"
+              active={editor.isActive("codeBlock")}
+              onClick={() => editor.chain().focus().toggleCodeBlock().run()}
+            >
+              <span className="font-mono text-xs">{"{ }"}</span>
+            </ToolbarButton>
+          </>
+        )}
       </ToolbarGroup>
 
       <FormattingControls editor={editor} />
@@ -249,8 +263,22 @@ export function EditorToolbar({
         </ToolbarButton>
         <InsertControls editor={editor} />
       </ToolbarGroup>
-      {pageSetup && onPageSetupChange && (
-        <PageSetupControl setup={pageSetup} onChange={onPageSetupChange} section={pageSetupSection} />
+      {layout && (
+        <button
+          type="button"
+          aria-label="Layout"
+          aria-pressed={layout.open}
+          title="Paper, margins, headers and footers, sections"
+          onClick={layout.onToggle}
+          className={cn(
+            "flex h-7 shrink-0 items-center gap-1.5 rounded-md px-2 text-xs transition-colors",
+            "focus-visible:ring-2 focus-visible:ring-carmine-500 focus-visible:outline-none",
+            layout.open ? "bg-carmine-100 font-semibold text-carmine-700" : "text-ink-600 hover:bg-neutral-100",
+          )}
+        >
+          <LayoutIcon className="size-4" aria-hidden />
+          {layout.label}
+        </button>
       )}
       <ToolbarGroup label="More formatting" icon={<MoreHorizontalIcon />} closeOnPick>
         <ToolbarButton
@@ -351,7 +379,9 @@ function ToolbarGroup({
       <PopoverContent
         className="flex max-w-[min(32rem,calc(100vw-2rem))] flex-wrap items-center gap-1"
         onClick={(event) => {
-          if (closeOnPick && (event.target as HTMLElement).closest("button")) {
+          // A button marked data-keep-open opens more of the group (a style's
+          // options) rather than choosing something.
+          if (closeOnPick && (event.target as HTMLElement).closest("button:not([data-keep-open])")) {
             picked.current = true;
             setOpen(false);
           }

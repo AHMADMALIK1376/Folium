@@ -642,3 +642,31 @@ def test_an_aligned_paragraph_keeps_its_words():
     assert result["content"][0]["content"][0]["text"] == "centred text"
     # Back to the default, not carrying a bogus value through.
     assert result["content"][0]["attrs"]["textAlign"] is None
+
+
+def test_a_styled_paragraph_keeps_its_words_and_its_level():
+    # Markdown has no paragraph styles: a Title is a paragraph and a styled H2
+    # an H2 again — the words and the heading level survive, the style goes.
+    original = {
+        "type": "doc",
+        "content": [
+            {
+                "type": "paragraph",
+                "attrs": {"textAlign": None, "styleId": "title"},
+                "content": [{"type": "text", "text": "Annual report"}],
+            },
+            {
+                "type": "heading",
+                "attrs": {"level": 2, "textAlign": None, "styleId": "appendix-heading"},
+                "content": [{"type": "text", "text": "Appendix"}],
+            },
+        ],
+    }
+
+    back = markdown_to_doc(doc_to_markdown(original))["content"]
+
+    assert back[0]["type"] == "paragraph"
+    assert back[0]["content"][0]["text"] == "Annual report"
+    assert back[1]["type"] == "heading"
+    assert back[1]["attrs"]["level"] == 2
+    assert back[1]["content"][0]["text"] == "Appendix"

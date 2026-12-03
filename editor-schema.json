@@ -77,6 +77,7 @@
   "lossy": {
     "textStyle": "Colour, font size and font family. Markdown has no spelling for any of them.",
     "textAlign": "An attribute on heading and paragraph. Markdown cannot express alignment at all.",
-    "highlight.color": "The mark itself exports as <mark> and survives; which colour it was does not, so a yellow and a pink highlight come back identical."
+    "highlight.color": "The mark itself exports as <mark> and survives; which colour it was does not, so a yellow and a pink highlight come back identical.",
+    "styleId": "An attribute on heading and paragraph naming its paragraph style (Title, Caption, the author's own). Markdown has no styles: the paragraph keeps its words and its heading level, and loses the style."
   }
 }

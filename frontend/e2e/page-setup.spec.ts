@@ -9,6 +9,13 @@ async function openNewDocument(page: Page) {
   return page.url();
 }
 
+/** Opens the Layout panel from the toolbar, if it is not open already. */
+async function openLayout(page: Page) {
+  const toggle = page.getByRole("button", { name: "Layout", exact: true });
+  if ((await toggle.getAttribute("aria-pressed")) !== "true") await toggle.click();
+  await expect(page.getByRole("complementary", { name: /layout/i })).toBeVisible();
+}
+
 function sheet(page: Page) {
   return page.locator(".folium-page");
 }
@@ -62,9 +69,9 @@ test("the paper size and orientation change the sheet, and persist", async ({ pa
   await openNewDocument(page);
   const portrait = await sheetWidth(page);
 
-  await page.getByRole("button", { name: /page setup/i }).click();
+  await openLayout(page);
   await withSave(page, () =>
-    page.getByRole("combobox", { name: /orientation/i }).selectOption("landscape"),
+    page.getByRole("button", { name: "Landscape" }).click(),
   );
 
   // A4 landscape is 11.69in ~= 1122px, wider than portrait by a lot.
@@ -87,8 +94,8 @@ test("a margin preset changes how much of the sheet is written on", async ({ pag
   const body = page.getByRole("textbox", { name: /document body/i });
   const wideMargins = (await body.boundingBox())!.width;
 
-  await page.getByRole("button", { name: /page setup/i }).click();
-  await withSave(page, () => page.getByRole("button", { name: /narrow/i }).click());
+  await openLayout(page);
+  await withSave(page, () => page.getByRole("group", { name: "Margin presets" }).getByRole("button", { name: /narrow/i }).click());
 
   // Narrow is 0.5in a side against Normal's 1in, so the text gets a full inch
   // more room -- 96px -- while the sheet itself does not move.
@@ -98,7 +105,7 @@ test("a margin preset changes how much of the sheet is written on", async ({ pag
   await page.screenshot({ path: "test-results/page-setup/narrow-margins.png", fullPage: true });
 
   await page.reload();
-  await expect(page.getByRole("button", { name: /page setup/i })).toHaveText(/narrow/i);
+  await expect(page.getByRole("button", { name: "Layout", exact: true })).toHaveText(/narrow/i);
 });
 
 test("a custom margin is taken on blur and survives a reload", async ({ page }) => {
@@ -107,15 +114,15 @@ test("a custom margin is taken on blur and survives a reload", async ({ page }) 
   await signUp(page, uniqueEmail("page-custom"));
   await openNewDocument(page);
 
-  await page.getByRole("button", { name: /page setup/i }).click();
+  await openLayout(page);
   const field = page.getByRole("spinbutton", { name: /left margin/i });
   await field.fill("2.5");
   await withSave(page, () => field.blur());
 
-  await expect(page.getByRole("button", { name: /page setup/i })).toHaveText(/custom/i);
+  await expect(page.getByRole("button", { name: "Layout", exact: true })).toHaveText(/custom/i);
 
   await page.reload();
-  await page.getByRole("button", { name: /page setup/i }).click();
+  await openLayout(page);
   await expect(page.getByRole("spinbutton", { name: /left margin/i })).toHaveValue("2.5");
 });
 
@@ -130,8 +137,8 @@ test("a viewer sees the page but cannot change it", async ({ page, browser }) =>
   await signUp(page, uniqueEmail("page-owner"));
   const url = await openNewDocument(page);
 
-  await page.getByRole("button", { name: /page setup/i }).click();
-  await withSave(page, () => page.getByRole("button", { name: /wide/i }).click());
+  await openLayout(page);
+  await withSave(page, () => page.getByRole("group", { name: "Margin presets" }).getByRole("button", { name: /^wide/i }).click());
   await page.keyboard.press("Escape");
 
   await viewer.goto(url);
@@ -146,7 +153,7 @@ test("a viewer sees the page but cannot change it", async ({ page, browser }) =>
   // The page is part of the document, so a viewer sees it laid out the same way.
   await expect(sheet(viewer)).toBeVisible();
   // The control writes, so it is not offered to someone who may not.
-  await expect(viewer.getByRole("button", { name: /page setup/i })).toHaveCount(0);
+  await expect(viewer.getByRole("button", { name: "Layout", exact: true })).toHaveCount(0);
 
   await viewerContext.close();
 });

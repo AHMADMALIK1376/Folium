@@ -35,6 +35,7 @@ async def _to_out(db: DbSession, document, permission: str) -> DocumentOut:
         # named here. Two tests caught that for is_template; this line exists
         # because the ledger says so.
         page_setup=document.page_setup,
+        styles=document.styles,
     )
 
 

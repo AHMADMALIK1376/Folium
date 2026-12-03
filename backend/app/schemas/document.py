@@ -6,6 +6,7 @@ from pydantic import BaseModel, ConfigDict, Field, computed_field, field_validat
 
 from app.config import settings
 from app.schemas.page_setup import PageSetup
+from app.schemas.styles import Styles
 from app.schemas.user import UserOut
 
 
@@ -86,6 +87,8 @@ class DocumentUpdate(BaseModel):
     # it means "back to the application's defaults", which is not the same as
     # leaving the setting alone during a content autosave.
     page_setup: PageSetup | None = None
+    # The paragraph styles, whole. None means back to the default set.
+    styles: Styles | None = None
 
     @field_validator("title")
     @classmethod
@@ -121,6 +124,8 @@ class DocumentOut(DocumentSummary):
     # None means "never set up": the editor applies its own defaults rather
     # than the row asserting a page size nobody chose.
     page_setup: PageSetup | None = None
+    # None: the default set applies.
+    styles: Styles | None = None
 
     @computed_field
     @property

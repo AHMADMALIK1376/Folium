@@ -636,3 +636,26 @@ def test_a_continuing_list_keeps_its_numbers_through_a_round_trip():
     assert md == "1. a\n\nbetween\n\n2. b"
     again = markdown_to_doc(md)
     assert again["content"][2]["attrs"]["start"] == 2
+
+
+def _suggested(text_value: str, kind: str) -> dict:
+    return {
+        "type": "text",
+        "text": text_value,
+        "marks": [{"type": kind, "attrs": {"id": "s1", "authorId": "u", "authorName": "Dana", "at": "2026-12-03T10:00:00Z"}}],
+    }
+
+
+def test_pending_suggestions_export_as_if_accepted():
+    """#62: deleted text is left out, inserted text kept; Markdown cannot show either as a suggestion."""
+    result = doc_to_markdown(
+        doc(
+            paragraph(
+                text("The work runs for "),
+                _suggested("twelve", "suggestionDelete"),
+                _suggested("ten", "suggestionInsert"),
+                text(" weeks."),
+            )
+        )
+    )
+    assert result == "The work runs for ten weeks."

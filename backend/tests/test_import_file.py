@@ -122,3 +122,23 @@ def test_an_ordered_list_from_one_carries_no_start():
     """Starting at 1 is the default, and documents from before #60 never said so."""
     doc = markdown_to_doc("1. first")
     assert "attrs" not in doc["content"][0]
+
+
+def test_plain_text_reads_suggestions_as_accepted():
+    from app.utils.import_file import doc_to_plain_text
+
+    mark = lambda kind: [{"type": kind, "attrs": {"id": "s1"}}]  # noqa: E731
+    doc = {
+        "type": "doc",
+        "content": [
+            {
+                "type": "paragraph",
+                "content": [
+                    {"type": "text", "text": "Fee: "},
+                    {"type": "text", "text": "£4,000", "marks": mark("suggestionDelete")},
+                    {"type": "text", "text": "£4,800", "marks": mark("suggestionInsert")},
+                ],
+            }
+        ],
+    }
+    assert doc_to_plain_text(doc) == "Fee: £4,800"

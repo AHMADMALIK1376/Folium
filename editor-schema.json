@@ -61,6 +61,9 @@
     "link",
     "strike",
     "subscript",
+    "suggestionDelete",
+    "suggestionFormat",
+    "suggestionInsert",
     "superscript",
     "textStyle",
     "underline"
@@ -82,6 +85,9 @@
     "orderedList.continueFrom": "Which list a numbered list continues. The numbers themselves survive (\"4. \" stays 4); the link does not, so after a round trip the list starts at 4 on its own rather than following the list above.",
     "paragraph.indent": "indentLeft, indentRight and indentFirst on heading and paragraph. Markdown has no indents: the text keeps its words, and loses where it sits.",
     "paragraph.spacing": "spaceBefore, spaceAfter and lineHeight on heading and paragraph. Markdown has no spacing: paragraphs come back at the page's own.",
-    "paragraph.tabStops": "Tab stops on heading and paragraph. The tab characters themselves survive in the text; where they stop does not."
+    "paragraph.tabStops": "Tab stops on heading and paragraph. The tab characters themselves survive in the text; where they stop does not.",
+    "suggestionInsert": "A proposed insertion (#62). Markdown has no suggestions: the text is exported as if accepted, so it is kept, without saying who proposed it.",
+    "suggestionDelete": "A proposed deletion (#62). Exported as if accepted: the struck text is left out of the .md file.",
+    "suggestionFormat": "A proposed formatting change (#62). Exported as if accepted: the formatting is kept, the record of what it replaced is not."
   }
 }

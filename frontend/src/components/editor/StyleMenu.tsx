@@ -19,6 +19,7 @@ import {
   STYLE_COLOURS as COLOURS,
   declarations,
   describeStyle,
+  headingsNumbered,
   orderedStyleIds,
   resolveStyle,
   styleAtSelection,
@@ -71,6 +72,7 @@ export function StyleMenu({
 }) {
   const current = styleAtSelection(editor.state);
   const [options, setOptions] = useState<string | null>(null);
+  const numberedOn = headingsNumbered(styles);
 
   const matchSelection = (id: string) => {
     const attrs = editor.getAttributes("textStyle");
@@ -143,6 +145,42 @@ export function StyleMenu({
           </div>
         );
       })}
+      <span aria-hidden className="my-1 h-px bg-line" />
+      {/* Heading numbering is part of the heading styles: on, every built-in
+          heading draws its outline number, and the outline and contents list
+          show the same numbers. */}
+      <button
+        type="button"
+        role="switch"
+        data-keep-open
+        aria-checked={numberedOn}
+        onClick={() => {
+          const next = { ...styles };
+          for (const id of ["heading1", "heading2", "heading3"]) {
+            const { numbered: _was, ...rest } = next[id] ?? DEFAULT_STYLES[id];
+            next[id] = numberedOn ? rest : { ...rest, numbered: true };
+          }
+          onChangeStyles(next, numberedOn ? "Heading numbers off" : "Headings numbered 1 / 1.1 / 1.1.1");
+        }}
+        className="flex items-center gap-2.5 rounded-md px-2.5 py-1.5 text-left text-small hover:bg-carmine-50 focus-visible:outline-2 focus-visible:outline-carmine-500"
+      >
+        <span
+          aria-hidden
+          className={cn(
+            "relative h-4 w-7 shrink-0 rounded-full border transition-colors",
+            numberedOn ? "border-carmine-500 bg-carmine-500" : "border-line bg-paper",
+          )}
+        >
+          <span
+            className={cn(
+              "absolute top-0.5 size-2.5 rounded-full transition-all",
+              numberedOn ? "left-3.5 bg-paper" : "left-0.5 bg-ink-600",
+            )}
+          />
+        </span>
+        <span className="flex-1">Number headings</span>
+        <span className="text-micro text-ink-600 tabular-nums">1 / 1.1 / 1.1.1</span>
+      </button>
       <span aria-hidden className="my-1 h-px bg-line" />
       <button
         type="button"

@@ -86,6 +86,10 @@ v1 was a single Next.js app with mocked auth and a local SQLite file. None of it
   autosave. Type `/` on an empty line to insert any of them without reaching for the toolbar.
 - **Find and replace** inside a document (Ctrl+F, Ctrl+H), with a match count, match-case, and
   Replace All as a single undo step.
+- **Numbered lists continue or restart only when you say so.** A chip beside a list that follows
+  another offers Continue numbering, Restart at 1 or Start at any number (Alt+Shift+N); pasting a
+  list never renumbers anything, and the toast offers to continue it. **Headings can be numbered**
+  1 / 1.1 / 1.1.1 from the style menu, and the outline and contents list show the same numbers.
 - **Jump by heading** with the document outline, and see **word count, character count and reading
   time** — for the whole document, or for whatever is selected.
 - **Change the case** of a selection: upper, lower, or Title Case that leaves the small words alone.
@@ -211,7 +215,7 @@ what to do with it.
 | Inline code | `` ` `` — **contents are never escaped** |
 | Code blocks | fenced, with the language preserved |
 | Blockquotes | `>` |
-| Lists | `-` and numbered |
+| Lists | `-` and numbered; a numbered list keeps the number it starts at (`4.` stays 4). Which list it continues is not carried, and the export says so |
 | Horizontal rules | `---` |
 | Line breaks | trailing `\` |
 | Links | `[text](url)` |

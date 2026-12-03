@@ -63,6 +63,8 @@ import {
   newStyleId,
   styleAtSelection,
   stylesCss,
+  headingsNumbered,
+  topHeadingLevel,
   styleUsage,
   withDefaultStyles,
   type StyleDef,
@@ -100,6 +102,8 @@ import { useCollaboration } from "@/lib/collab/useCollaboration";
 import { CommentHighlights } from "@/lib/editor/commentHighlights";
 import { FindReplace } from "@/lib/editor/findReplace";
 import { baseExtensions } from "@/lib/editor/extensions";
+import { listById, ListNumbering, type PastedList } from "@/lib/editor/listNumbering";
+import { NumberingChip } from "@/components/editor/NumberingChip";
 import { Pagination, pagesOf, type PageGeometry } from "@/lib/editor/pagination";
 import { useAutosave } from "@/lib/hooks/useAutosave";
 
@@ -251,6 +255,8 @@ function DocumentEditorSurface({
   const [hfTarget, setHfTarget] = useState<HeaderFooterTarget | null>(null);
   const hfSlot = useRef<Editor | null>(null);
   const sheetArea = useRef<HTMLDivElement>(null);
+  // The paste toast, set once the editor exists (it needs the editor).
+  const pastedList = useRef<((list: PastedList) => void) | null>(null);
 
   const editor = useEditor({
     extensions: [
@@ -276,6 +282,10 @@ function DocumentEditorSurface({
       PageSetupState.configure({ initial: pageSetup }),
       // The styles, likewise: changing one is an editing step.
       DocumentStyles.configure({ initial: styles }),
+      // Continue, restart and start-at for numbered lists, and a paste that
+      // never renumbers: the pasted list keeps its numbers, and the toast
+      // offers to continue it instead.
+      ListNumbering.configure({ onPastedList: (list) => pastedList.current?.(list) }),
       // Each section's text at its own width, when there is more than one.
       SectionLayout.configure({ base: sectionSetupOf(pageSetup) }),
       ...(collab.enabled && collab.doc
@@ -427,6 +437,33 @@ function DocumentEditorSurface({
     // toast is stable; listed values are what the connection depends on.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [collab.enabled, collab.doc, collab.provider, editor, editable]);
+
+  useEffect(() => {
+    if (!editor) return;
+    pastedList.current = (list) => {
+      const range = list.first === list.last ? `${list.first}` : `${list.first}–${list.last}`;
+      toast({
+        message: `Pasted list kept its own numbers (${range})`,
+        actions:
+          list.continueAt != null
+            ? [
+                {
+                  label: `Continue from ${list.continueAt - 1}`,
+                  onClick: () => {
+                    const at = listById(editor.state.doc, list.listId);
+                    if (at) editor.chain().focus(null, { scrollIntoView: false }).continueList(at.pos).run();
+                  },
+                },
+              ]
+            : undefined,
+      });
+    };
+    return () => {
+      pastedList.current = null;
+    };
+    // toast is stable.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [editor]);
 
   // Ctrl+Alt+I opens or closes the Format Inspector. Not Ctrl+Shift+I, which
   // Chrome and Edge keep for their developer tools before a page sees it.
@@ -891,7 +928,12 @@ function DocumentEditorSurface({
           <style>{headerFooterPrintCss(headerFooter)}</style>
           <style>{sectionPrintCss(sections)}</style>
           {/* Every paragraph drawn from its style. */}
-          <style>{stylesCss(styles)}</style>
+          <style>
+            {stylesCss(styles, {
+              // Heading numbers start at the highest level the document uses.
+              topHeading: editor && headingsNumbered(styles) ? topHeadingLevel(editor.state.doc) : 1,
+            })}
+          </style>
 
           {/* Positioned relative so the slash menu can hang off the editor rather
               than the page, and rendered only for editors. */}
@@ -954,6 +996,7 @@ function DocumentEditorSurface({
                 />
               )}
               {editor && editable && <SlashMenu editor={editor} />}
+              {editor && editable && !hfTarget && <NumberingChip editor={editor} container={sheetArea} />}
             </div>
           </div>
         </main>

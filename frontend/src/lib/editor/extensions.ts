@@ -20,6 +20,7 @@ import { FontSize } from "./fontSize";
 import { PageBreak } from "./pageBreak";
 import { SectionBreak } from "./sectionBreak";
 import { StyleAttribute } from "./documentStyles";
+import { ListNumberingAttributes } from "./listNumbering";
 import { TableOfContents } from "./tableOfContents";
 
 /** The protocols a link may use.
@@ -180,6 +181,10 @@ export function baseExtensions({ withHistory }: { withHistory: boolean }) {
     // Which paragraph style a paragraph or heading uses, when it is not the one
     // its type implies (styles.ts). Lost on Markdown export, and said so.
     StyleAttribute,
+    // Which list a numbered list continues, and the id other lists continue
+    // it by (listNumbering.ts). Its start number travels in Markdown; the
+    // link does not, and the export says so.
+    ListNumberingAttributes,
     TextAlign.configure({
       // Headings and paragraphs only. Alignment on a list item or a table cell
       // is a different question with its own answers, and this is wide enough.

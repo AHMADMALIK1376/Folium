@@ -17,9 +17,15 @@ const chip = (page: Page) => page.getByRole("button", { name: "Formatting of its
 async function threeOverrides(page: Page) {
   await body(page).click();
   await page.keyboard.type("## Phase one");
-  await page.keyboard.press("Home");
-  await page.keyboard.press("Shift+End");
-  await page.getByRole("combobox", { name: "Font size" }).selectOption("18");
+  // Until the size is on the text: a choice made while the toolbar is still
+  // catching up with the new selection can land nowhere.
+  await expect(async () => {
+    await body(page).locator("h2", { hasText: "Phase one" }).click();
+    await page.keyboard.press("Home");
+    await page.keyboard.press("Shift+End");
+    await page.getByRole("combobox", { name: "Font size" }).selectOption("18");
+    await expect(body(page).locator("h2", { hasText: "Phase one" }).locator("span").first()).toHaveCSS("font-size", "24px", { timeout: 1000 });
+  }).toPass({ timeout: 15000 });
   await page.getByRole("button", { name: "Text colour" }).click();
   await page.getByRole("group", { name: "Text colour" }).getByRole("button", { name: "Carmine" }).click();
   await body(page).locator("h2", { hasText: "Phase one" }).click();

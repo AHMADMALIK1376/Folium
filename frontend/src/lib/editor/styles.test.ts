@@ -1,4 +1,4 @@
-import { Editor, type JSONContent } from "@tiptap/core";
+import { Editor, getSchema, type JSONContent } from "@tiptap/core";
 import { afterEach, describe, expect, it } from "vitest";
 import * as Y from "yjs";
 
@@ -7,6 +7,7 @@ import { baseExtensions } from "./extensions";
 import {
   DEFAULT_STYLES,
   describeStyle,
+  headingNumbers,
   hasOwnFormatting,
   newStyleId,
   resolveStyle,
@@ -14,7 +15,9 @@ import {
   stylesCss,
   styleUsage,
   type Styles,
+  withDefaultStyles,
 } from "./styles";
+import { outlineOf } from "./document";
 import { syncStyles } from "./stylesSync";
 
 const editors: Editor[] = [];
@@ -165,5 +168,72 @@ describe("helpers", () => {
     expect(describeStyle({ name: "x", font_size: 14, font_family: "'Inter', sans-serif", font_weight: 600 })).toBe(
       "14pt · Inter · Semibold",
     );
+  });
+});
+
+describe("heading numbering (#60)", () => {
+  const schemaDoc = (blocks: [number | null, string, string?][]) =>
+    getSchema(baseExtensions({ withHistory: false })).nodeFromJSON({
+      type: "doc",
+      content: blocks.map(([level, text, styleId]) =>
+        level
+          ? { type: "heading", attrs: { level, styleId: styleId ?? null }, content: [{ type: "text", text }] }
+          : { type: "paragraph", content: [{ type: "text", text }] },
+      ),
+    });
+  const numbered = (levels: number[]) => {
+    const styles = withDefaultStyles(null);
+    for (const l of levels) styles[`heading${l}`] = { ...styles[`heading${l}`], numbered: true };
+    return styles;
+  };
+  const doc = schemaDoc([
+    [1, "Intro"],
+    [2, "Scope"],
+    [2, "Terms"],
+    [3, "Deep"],
+    [null, "text"],
+    [1, "Plan"],
+    [3, "Skip a level"],
+    [2, "Phase"],
+    [2, "Styled", "pull-quote"],
+  ]);
+
+  it("numbers nothing until a heading style asks", () => {
+    expect(headingNumbers(doc, withDefaultStyles(null)).size).toBe(0);
+    expect(stylesCss(withDefaultStyles(null))).not.toContain("counter");
+  });
+
+  it("numbers 1 / 1.1 / 1.1.1, restarting the lower levels under each heading", () => {
+    const n = [...headingNumbers(doc, numbered([1, 2, 3])).values()];
+    expect(n).toEqual(["1", "1.1", "1.2", "1.2.1", "2", "2.0.1", "2.1"]);
+  });
+
+  it("counts every level but shows only the numbered ones", () => {
+    const n = [...headingNumbers(doc, numbered([2])).values()];
+    expect(n).toEqual(["1.1", "1.2", "2.1"]);
+  });
+
+  it("draws the same numbers with CSS counters, and leaves restyled headings alone", () => {
+    const css = stylesCss(numbered([1, 2, 3]));
+    expect(css).toContain("h1:not([data-style]) { counter-increment: folium-h1; counter-reset: folium-h2 folium-h3; }");
+    expect(css).toContain(".folium-prose:not(.folium-style-preview)");
+    expect(css).toContain('h2:not([data-style])::before { content: counter(folium-h1) "." counter(folium-h2)');
+  });
+
+  it("starts at the highest level used: top-level H2s are 1, 2, not 0.1, 0.2", () => {
+    const h2doc = schemaDoc([
+      [2, "Scope"],
+      [3, "Import"],
+      [2, "Timeline"],
+    ]);
+    expect([...headingNumbers(h2doc, numbered([2, 3])).values()]).toEqual(["1", "1.1", "2"]);
+    const css = stylesCss(numbered([2, 3]), { topHeading: 2 });
+    expect(css).not.toContain("folium-h1");
+    expect(css).toContain('h3:not([data-style])::before { content: counter(folium-h2) "." counter(folium-h3)');
+  });
+
+  it("puts the numbers in the outline and the contents list", () => {
+    const outline = outlineOf(doc, numbered([1, 2]));
+    expect(outline.map((h) => h.number ?? "")).toEqual(["1", "1.1", "1.2", "", "2", "", "2.1", ""]);
   });
 });

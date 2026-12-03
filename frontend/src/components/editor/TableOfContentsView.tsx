@@ -1,10 +1,11 @@
 "use client";
 
-import { TextSelection } from "@tiptap/pm/state";
+import { TextSelection, type Transaction } from "@tiptap/pm/state";
 import { NodeViewWrapper, type NodeViewProps } from "@tiptap/react";
 import { useEffect, useState } from "react";
 
 import { outlineOf, type Heading } from "@/lib/editor/document";
+import { changesStyles, stylesIn } from "@/lib/editor/documentStyles";
 
 /** The contents list, drawn from the document each time it changes.
  *
@@ -16,15 +17,20 @@ import { outlineOf, type Heading } from "@/lib/editor/document";
  * There is no "update this field" anywhere, because there is nothing to update.
  */
 export function TableOfContentsView({ editor }: NodeViewProps) {
-  const [headings, setHeadings] = useState<Heading[]>(() => outlineOf(editor.state.doc));
+  const [headings, setHeadings] = useState<Heading[]>(() => outlineOf(editor.state.doc, stylesIn(editor.state)));
 
   useEffect(() => {
-    const refresh = () => setHeadings(outlineOf(editor.state.doc));
+    const refresh = () => setHeadings(outlineOf(editor.state.doc, stylesIn(editor.state)));
+
+    // On style changes too: numbering headings is one.
+    const onTransaction = ({ transaction }: { transaction: Transaction }) => {
+      if (transaction.docChanged || changesStyles(transaction)) refresh();
+    };
 
     refresh();
-    editor.on("update", refresh);
+    editor.on("transaction", onTransaction);
     return () => {
-      editor.off("update", refresh);
+      editor.off("transaction", onTransaction);
     };
   }, [editor]);
 
@@ -69,6 +75,9 @@ export function TableOfContentsView({ editor }: NodeViewProps) {
                 onClick={() => jumpTo(heading)}
                 className="w-full text-left text-sm text-neutral-700 hover:text-carmine-600 hover:underline"
               >
+                {heading.number && (
+                  <span className="mr-1.5 tabular-nums text-neutral-500">{heading.number}</span>
+                )}
                 {heading.text}
               </button>
             </li>

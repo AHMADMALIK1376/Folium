@@ -87,7 +87,8 @@ export function useCollaboration(documentId: string): Collaboration {
           provider,
           doc,
           loading: false,
-          canWrite: session.permission === "owner" || session.permission === "edit",
+          // A suggester writes too: suggestions are marks in the shared document.
+          canWrite: session.permission === "owner" || session.permission === "edit" || session.permission === "suggest",
           user: session.user,
           status: "connecting",
         });

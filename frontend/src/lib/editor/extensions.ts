@@ -219,7 +219,16 @@ export function baseExtensions({ withHistory }: { withHistory: boolean }) {
     SuggestionInsert,
     SuggestionDelete,
     SuggestionFormat,
-    TextAlign.configure({
+    TextAlign.extend({
+      // Not Ctrl+Shift+E: that turns Suggest mode on and off, as the spec and
+      // Word have it (#63). Centre stays one click away, in Alignment.
+      addKeyboardShortcuts() {
+        const parent = (this as unknown as { parent?: () => Record<string, unknown> }).parent;
+        const keys = { ...(parent?.() ?? {}) };
+        delete keys["Mod-Shift-e"];
+        return keys as never;
+      },
+    }).configure({
       // Headings and paragraphs only. Alignment on a list item or a table cell
       // is a different question with its own answers, and this is wide enough.
       types: ["heading", "paragraph"],

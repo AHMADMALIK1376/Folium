@@ -27,13 +27,22 @@ import type { GrantablePermission, Share } from "@/lib/api/types";
 const LABELS: Record<string, string> = {
   view: "Can view",
   comment: "Can comment",
+  suggest: "Can suggest",
   edit: "Can edit",
 };
 
 /** All three, as of Phase 14. "comment" was withheld for thirteen phases
  *  because it did nothing: granting it would have handed someone a document
  *  they could neither comment on nor edit. */
-const GRANTABLE: GrantablePermission[] = ["view", "comment", "edit"];
+const GRANTABLE: GrantablePermission[] = ["view", "comment", "suggest", "edit"];
+
+/** What each role may do, said under the menu so the choice is informed. */
+const DESCRIPTIONS: Record<GrantablePermission, string> = {
+  view: "Reads; no changes.",
+  comment: "Reads and comments.",
+  suggest: "Every change is a suggestion you accept or reject.",
+  edit: "Changes the document directly.",
+};
 
 function permissionLabel(permission: string) {
   return LABELS[permission] ?? permission;
@@ -229,6 +238,7 @@ export function ShareDialog({
               </label>
               <select
                 id="new-share-permission"
+                aria-describedby="new-share-permission-help"
                 value={permission}
                 onChange={(event) =>
                   setPermission(event.target.value as GrantablePermission)
@@ -246,6 +256,9 @@ export function ShareDialog({
               </Button>
             </div>
           </div>
+          <p id="new-share-permission-help" className="text-xs text-neutral-500">
+            {permissionLabel(permission)}: {DESCRIPTIONS[permission]}
+          </p>
         </form>
       </DialogContent>
     </Dialog>

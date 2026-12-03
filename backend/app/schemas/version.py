@@ -2,7 +2,7 @@ import uuid
 from datetime import datetime
 from typing import Any
 
-from pydantic import BaseModel
+from pydantic import BaseModel, ConfigDict, field_validator
 
 
 class VersionSummary(BaseModel):
@@ -20,6 +20,29 @@ class VersionSummary(BaseModel):
     # NULL, so history outlives the account that wrote it rather than vanishing
     # with it.
     author_name: str | None
+    # What made it (#65): "auto", "named", "review", "before_review", "restore".
+    kind: str = "auto"
+    # A named version's name, or what a review did ("3 accepted, 1 rejected").
+    label: str | None = None
+
+
+def _clean_label(v: str | None) -> str | None:
+    if v is None:
+        return None
+    v = " ".join(v.split())
+    if not v or len(v) > 120:
+        raise ValueError("A version's name is 1 to 120 characters")
+    return v
+
+
+class VersionName(BaseModel):
+    """POST: name the current text. PATCH: rename, or null to remove the name."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    label: str | None
+
+    _label = field_validator("label")(_clean_label)
 
 
 class VersionDetail(VersionSummary):

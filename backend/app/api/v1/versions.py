@@ -6,7 +6,7 @@ from app.api.deps import CurrentUser, DbSession
 from app.core.exceptions import ValidationError
 from app.schemas.document import DocumentOut
 from app.schemas.user import UserOut
-from app.schemas.version import DiffSegment, VersionDetail, VersionDiff, VersionSummary
+from app.schemas.version import DiffSegment, VersionDetail, VersionDiff, VersionName, VersionSummary
 from app.services import documents as documents_service
 from app.services import versions as service
 from app.services.diffing import DocumentTooLargeError, count_changes, diff_text
@@ -30,6 +30,8 @@ async def list_versions(
             created_at=version.created_at,
             created_by=version.created_by,
             author_name=author_name,
+            kind=version.kind,
+            label=version.label,
         )
         for version, author_name in rows
     ]
@@ -45,6 +47,8 @@ async def read_version(
         created_at=version.created_at,
         created_by=version.created_by,
         author_name=author_name,
+        kind=version.kind,
+        label=version.label,
         content=version.content,
     )
 
@@ -105,3 +109,35 @@ async def diff_version(
         removed=removed,
         segments=[DiffSegment(op=s.op, text=s.text) for s in segments],
     )
+
+
+def _summary(version, author_name: str | None) -> VersionSummary:
+    return VersionSummary(
+        id=version.id,
+        created_at=version.created_at,
+        created_by=version.created_by,
+        author_name=author_name,
+        kind=version.kind,
+        label=version.label,
+    )
+
+
+@router.post("", response_model=VersionSummary, status_code=201)
+async def name_current_version(
+    document_id: UUID, body: VersionName, db: DbSession, user: CurrentUser
+) -> VersionSummary:
+    """Name the document as it is now (#65)."""
+    if body.label is None:
+        raise ValidationError("A named version needs a name")
+    version = await service.name_current(db, document_id, user.id, body.label)
+    return _summary(version, user.display_name)
+
+
+@router.patch("/{version_id}", response_model=VersionSummary)
+async def rename_version(
+    document_id: UUID, version_id: UUID, body: VersionName, db: DbSession, user: CurrentUser
+) -> VersionSummary:
+    """Rename a version, or remove its name with null (#65)."""
+    version = await service.rename(db, document_id, version_id, user.id, body.label)
+    _, author_name = await service.get_version(db, document_id, version_id, user.id)
+    return _summary(version, author_name)

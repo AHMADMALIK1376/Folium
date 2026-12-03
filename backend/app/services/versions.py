@@ -35,7 +35,9 @@ async def _newest(db: AsyncSession, document_id: UUID) -> DocumentVersion | None
     return result.scalar_one_or_none()
 
 
-async def snapshot(db: AsyncSession, document: Document, user_id: UUID) -> DocumentVersion:
+async def snapshot(
+    db: AsyncSession, document: Document, user_id: UUID, kind: str = "auto", label: str | None = None
+) -> DocumentVersion:
     """Record the document's current content as a version, unconditionally.
 
     Records `document.content` as it stands, so callers must call this *before*
@@ -49,6 +51,8 @@ async def snapshot(db: AsyncSession, document: Document, user_id: UUID) -> Docum
         document_id=document.id,
         content=document.content,
         created_by=user_id,
+        kind=kind,
+        label=label,
     )
     db.add(version)
     return version
@@ -91,26 +95,24 @@ def _age(version: DocumentVersion) -> timedelta:
 
 
 async def prune(db: AsyncSession, document_id: UUID) -> None:
-    """Drop everything outside the newest MAX_VERSIONS_PER_DOCUMENT.
+    """Drop everything outside the newest MAX_VERSIONS_PER_DOCUMENT unnamed
+    versions. Named versions are kept whatever their age (#65): naming one is
+    asking for it to stay.
 
     Scoped to one document, so the cost is proportional to that document rather
     than to the table. Does not commit — it runs in the caller's transaction, so
     the retention invariant cannot drift from the insert that triggered it.
     """
+    unnamed = (DocumentVersion.document_id == document_id, DocumentVersion.kind != "named")
     keep = (
         select(DocumentVersion.id)
-        .where(DocumentVersion.document_id == document_id)
+        .where(*unnamed)
         .order_by(DocumentVersion.created_at.desc())
         .limit(MAX_VERSIONS_PER_DOCUMENT)
         .scalar_subquery()
     )
 
-    await db.execute(
-        delete(DocumentVersion).where(
-            DocumentVersion.document_id == document_id,
-            DocumentVersion.id.not_in(keep),
-        )
-    )
+    await db.execute(delete(DocumentVersion).where(*unnamed, DocumentVersion.id.not_in(keep)))
 
 
 async def list_versions(
@@ -193,7 +195,10 @@ async def restore_version(
     if version is None:
         raise NotFoundError("Version not found")
 
-    await snapshot(db, document, user_id)
+    # Kept as a version, labelled, so "restore back" is one click: the restore
+    # never loses what it replaced, and deletes nothing later.
+    replaced = f"Before restoring “{version.label}”" if version.label and version.kind == "named" else "Before restoring"
+    await snapshot(db, document, user_id, kind="restore", label=replaced[:120])
 
     document.content = version.content
     document.content_text = doc_to_plain_text(version.content)
@@ -202,3 +207,46 @@ async def restore_version(
     await db.commit()
     await db.refresh(document)
     return document
+
+
+async def _editable(db: AsyncSession, document_id: UUID, user_id: UUID) -> Document:
+    from app.services.documents import get_document
+
+    document, permission = await get_document(db, document_id, user_id)
+    if not can_edit(permission):
+        raise NotFoundError("Document not found")
+    return document
+
+
+async def name_current(db: AsyncSession, document_id: UUID, user_id: UUID, label: str) -> DocumentVersion:
+    """Saves the document as it is now as a named version (#65). Owners and
+    editors only, like restoring."""
+    document = await _editable(db, document_id, user_id)
+    version = await snapshot(db, document, user_id, kind="named", label=label)
+    await db.commit()
+    await db.refresh(version)
+    return version
+
+
+async def rename(
+    db: AsyncSession, document_id: UUID, version_id: UUID, user_id: UUID, label: str | None
+) -> DocumentVersion:
+    """Names a version, renames it, or (label None) removes its name. A named
+    version is kept for good; removing the name makes it an ordinary one."""
+    await _editable(db, document_id, user_id)
+    result = await db.execute(
+        select(DocumentVersion).where(DocumentVersion.id == version_id, DocumentVersion.document_id == document_id)
+    )
+    version = result.scalar_one_or_none()
+    if version is None:
+        raise NotFoundError("Version not found")
+    if label is None:
+        if version.kind == "named":
+            version.kind = "auto"
+            version.label = None
+    else:
+        version.kind = "named"
+        version.label = label
+    await db.commit()
+    await db.refresh(version)
+    return version

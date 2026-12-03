@@ -75,14 +75,16 @@ export interface TipTapDoc {
 
 /** What the caller may do with a document. `owner` is not stored — the backend
  *  derives it by comparing owner_id to the caller. */
-export type Permission = "owner" | "edit" | "comment" | "view";
+export type Permission = "owner" | "edit" | "suggest" | "comment" | "view";
 
 /** What an owner may grant.
  *
  * All three, as of Phase 14. "comment" was withheld for thirteen phases because
  * granting a capability that does not exist would have left the collaborator
  * with a document they could neither comment on nor edit. It exists now. */
-export type GrantablePermission = "view" | "comment" | "edit";
+/** "suggest" (#63): changes only as suggestions, which the owner or an editor
+ *  accepts or rejects. */
+export type GrantablePermission = "view" | "comment" | "suggest" | "edit";
 
 export interface Share {
   user_id: string;

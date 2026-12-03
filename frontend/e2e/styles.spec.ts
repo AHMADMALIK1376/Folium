@@ -93,7 +93,9 @@ test("own formatting on top of a style is marked", async ({ page }) => {
   await page.keyboard.type("Centred");
   await expect(styleBox(page)).toHaveAccessibleName("Paragraph style: Normal");
   await expect(page.getByRole("button", { name: /^Formatting of its own/ })).toHaveCount(0);
-  await page.keyboard.press("Control+Shift+e");
+  // Centre, from Alignment: Ctrl+Shift+E is Suggest mode now (#63).
+  await page.getByRole("button", { name: "Alignment" }).click();
+  await page.getByRole("button", { name: "Align centre" }).click();
   // The "+" beside the box: its own formatting, and the way to the inspector.
   await expect(styleBox(page)).toHaveAccessibleName("Paragraph style: Normal");
   await expect(page.getByRole("button", { name: /^Formatting of its own/ })).toBeVisible();

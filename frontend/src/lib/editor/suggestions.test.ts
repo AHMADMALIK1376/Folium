@@ -1,11 +1,11 @@
 import { Editor, type JSONContent } from "@tiptap/core";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import * as Y from "yjs";
 import { prosemirrorJSONToYDoc, yDocToProsemirrorJSON } from "@tiptap/y-tiptap";
 
 import { baseExtensions } from "./extensions";
 import { lossyFormattingIn } from "./lossy";
-import { DELETE, FORMAT, INSERT, isSuggesting, Suggestions, type SuggestionAuthor } from "./suggestions";
+import { DELETE, FORMAT, INSERT, isSuggesting, isSuggestLocked, recordable, Suggestions, type SuggestionAuthor } from "./suggestions";
 
 const editors: Editor[] = [];
 afterEach(() => editors.splice(0).forEach((e) => e.destroy()));
@@ -254,5 +254,82 @@ describe("counting words", () => {
     type(e, "ten");
     expect(statisticsOf(e.state.doc).words).toBe(6);
     expect(e.state.doc.textContent).toContain("twelve");
+  });
+});
+
+/** A real keydown, as the browser sends it: keyboardShortcut() replays only a
+ *  transaction's steps, and switching a mode has none. */
+const press = (e: Editor, key: string, mods: KeyboardEventInit = {}) =>
+  e.view.dom.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true, ...mods }));
+const ctrlShiftE = (e: Editor) => press(e, "e", { ctrlKey: true, shiftKey: true });
+
+describe("Suggest mode controls (#63)", () => {
+  it("Ctrl+Shift+E turns it on and off, and no longer centres text", () => {
+    const { e } = make();
+    e.commands.setSuggesting(false);
+    after(e, "twelve");
+    ctrlShiftE(e);
+    expect(isSuggesting(e.state)).toBe(true);
+    expect(e.state.doc.firstChild!.attrs.textAlign).toBeNull();
+    ctrlShiftE(e);
+    expect(isSuggesting(e.state)).toBe(false);
+  });
+
+  it("locked on for someone who may only suggest", () => {
+    const e = new Editor({
+      element: document.createElement("div"),
+      extensions: [...baseExtensions({ withHistory: true }), Suggestions.configure({ author: () => DANA, locked: true })],
+      content: { type: "doc", content: [p("Text")] },
+    });
+    editors.push(e);
+    expect(isSuggesting(e.state)).toBe(true);
+    expect(isSuggestLocked(e.state)).toBe(true);
+    expect(e.commands.setSuggesting(false)).toBe(false);
+    ctrlShiftE(e);
+    expect(isSuggesting(e.state)).toBe(true);
+  });
+
+  it("refuses, rather than makes, what it cannot record: a new paragraph, a join, a heading", () => {
+    const refused = vi.fn();
+    const e = new Editor({
+      element: document.createElement("div"),
+      extensions: [...baseExtensions({ withHistory: true }), Suggestions.configure({ author: () => DANA, onRefused: refused })],
+      content: { type: "doc", content: [p("First"), p("Second")] },
+    });
+    editors.push(e);
+    e.commands.setSuggesting(true);
+    const before = JSON.stringify(e.getJSON());
+    e.commands.setTextSelection(3);
+    e.commands.splitBlock();
+    e.commands.setNode("heading", { level: 2 });
+    e.view.dispatch(e.state.tr.delete(6, 8)); // the boundary between them
+    expect(JSON.stringify(e.getJSON())).toBe(before);
+    expect(refused).toHaveBeenCalledTimes(3);
+    // Text and formatting still go through, as suggestions.
+    type(e, "x");
+    expect(marksOf(e, INSERT)).toHaveLength(1);
+  });
+
+  it("pauses autoformat while suggesting", async () => {
+    const { Autoformat } = await import("./autoformat");
+    const e = new Editor({
+      element: document.createElement("div"),
+      extensions: [...baseExtensions({ withHistory: true }), Suggestions.configure({ author: () => DANA }), Autoformat],
+      content: { type: "doc", content: [{ type: "paragraph" }] },
+    });
+    editors.push(e);
+    e.commands.setSuggesting(true);
+    type(e, "1. ");
+    expect(e.getJSON().content?.[0].type).toBe("paragraph");
+    expect(marksOf(e, INSERT)).toHaveLength(1);
+  });
+
+  it("recordable: inline text yes, blocks no", () => {
+    const { e } = make();
+    e.commands.setSuggesting(false);
+    const inline = e.state.tr.insertText("x", 2);
+    expect(recordable(inline)).toBe(true);
+    const block = e.state.tr.insert(0, e.schema.nodes.paragraph.create());
+    expect(recordable(block)).toBe(false);
   });
 });

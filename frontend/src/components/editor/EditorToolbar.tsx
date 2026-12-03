@@ -4,6 +4,7 @@ import type { Editor } from "@tiptap/react";
 import { useRef, useState } from "react";
 import {
   AlignLeftIcon,
+  LockIcon,
   ChevronDownIcon,
   ListChecksIcon,
   ListIcon,
@@ -66,6 +67,17 @@ function ToolbarButton({
   );
 }
 
+/** A pen with a plus: suggesting a change rather than making it. */
+function SuggestIcon() {
+  return (
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" aria-hidden>
+      <path d="M4 20h4L19 9l-4-4L4 16v4z" />
+      <path d="M14 6l4 4" />
+      <path d="M16 18h5M18.5 15.5v5" />
+    </svg>
+  );
+}
+
 function Divider() {
   return <span aria-hidden="true" className="mx-1 h-5 w-px shrink-0 bg-line" />;
 }
@@ -89,6 +101,7 @@ export function EditorToolbar({
   documentId,
   layout,
   paragraph,
+  suggest,
   styles,
 }: {
   editor: Editor;
@@ -99,6 +112,8 @@ export function EditorToolbar({
   /** Line spacing, indents and the Paragraph dialog. Omitted in tests that
    *  only exercise the formatting buttons. */
   paragraph?: { onOpenSettings: () => void };
+  /** The Suggest toggle (#63): on, off, or locked on for a suggester. */
+  suggest?: { on: boolean; locked: boolean; onToggle: () => void };
   /** The document's styles (StyleMenu), and what the style box says. Omitted
    *  in tests that only exercise the formatting buttons. */
   styles?: {
@@ -308,6 +323,30 @@ export function EditorToolbar({
         </ToolbarButton>
         <InsertControls editor={editor} />
       </ToolbarGroup>
+      {suggest && (
+        <>
+          <Divider />
+          <button
+            type="button"
+            aria-pressed={suggest.on}
+            aria-disabled={suggest.locked || undefined}
+            aria-label={suggest.locked ? "Suggesting only: you can suggest changes to this document" : "Suggest changes (Ctrl+Shift+E)"}
+            title={suggest.locked ? "You can suggest changes; the owner or an editor accepts them" : "Suggest changes (Ctrl+Shift+E)"}
+            onMouseDown={(event) => event.preventDefault()}
+            onClick={() => !suggest.locked && suggest.onToggle()}
+            className={cn(
+              "flex h-[30px] shrink-0 items-center gap-1.5 rounded-md px-2.5 text-[13px] transition-colors",
+              "focus-visible:outline-2 focus-visible:outline-carmine-500",
+              suggest.on ? "bg-carmine-100 font-semibold text-carmine-700" : "text-ink-600 hover:bg-carmine-50",
+              suggest.locked && "cursor-default",
+            )}
+          >
+            <SuggestIcon />
+            {suggest.on ? "Suggesting" : "Suggest"}
+            {suggest.locked && <LockIcon className="size-3" aria-hidden />}
+          </button>
+        </>
+      )}
       {layout && (
         <button
           type="button"

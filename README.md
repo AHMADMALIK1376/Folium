@@ -98,7 +98,7 @@ v1 was a single Next.js app with mocked auth and a local SQLite file. None of it
   left, right, first-line and hanging indents, and tab stops (left, centre, right, decimal) — from the
   toolbar, the Paragraph dialog (Ctrl+Alt+P), or the **ruler** above the page in page view. Tab at the
   start of a paragraph indents it and types a tab elsewhere; Esc then Tab leaves the document.
-- **Suggest changes** (⋯ menu): while on, what you type is underlined green, what you delete stays,
+- **Suggest changes** (the toolbar's Suggest toggle, Ctrl+Shift+E, or the ⋯ menu): while on, what you type is underlined green, what you delete stays,
   struck red, and formatting is recorded with what it replaced — each with who and when, and an
   author-coloured bar in the margin. A "Suggesting ✕" chip shows the mode is on. Suggestions are part
   of the document, so they survive reload, version restore and live collaboration. Markdown and
@@ -114,7 +114,8 @@ v1 was a single Next.js app with mocked auth and a local SQLite file. None of it
 - Export a document as Markdown, or print it as a PDF — including documents shared with you.
 - Attach files to a document — images, PDFs, and text — and download them again, when a storage
   bucket is configured. **Place an image inline** in the text, where it survives export and reload.
-- Share a document by email with **view, comment or edit** access, change someone's level, or
+- Share a document by email with **view, comment, suggest or edit** access (suggest: every change
+  is a suggestion, enforced by the server too), change someone's level, or
   revoke it. The dashboard separates documents you own from documents shared with you.
 - **Comment on a document, or on a passage inside it** — reply, resolve, reopen. A commenter can
   join the discussion without being able to change a word of the document.

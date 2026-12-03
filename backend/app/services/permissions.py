@@ -5,6 +5,9 @@ from uuid import UUID
 class Permission(str, Enum):
     VIEW = "view"
     COMMENT = "comment"
+    # Proposes changes as suggestions, never makes them (#63). Between comment
+    # and edit: may comment, may write to the document only by suggesting.
+    SUGGEST = "suggest"
     EDIT = "edit"
     OWNER = "owner"
 
@@ -44,7 +47,13 @@ def can_comment(permission: Permission | None) -> bool:
     forbidden from discussing them. View does not — that is the whole point of
     there being three levels.
     """
-    return permission in (Permission.OWNER, Permission.EDIT, Permission.COMMENT)
+    return permission in (Permission.OWNER, Permission.EDIT, Permission.SUGGEST, Permission.COMMENT)
+
+
+def can_suggest(permission: Permission | None) -> bool:
+    """Whether the caller may write suggestions: anyone who may edit, and the
+    suggest role. What a suggester saves is checked (suggestion_check.py)."""
+    return permission in (Permission.OWNER, Permission.EDIT, Permission.SUGGEST)
 
 
 def can_view(permission: Permission | None) -> bool:

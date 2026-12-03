@@ -4,7 +4,7 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, EmailStr
 
-PermissionLevel = Literal["view", "comment", "edit"]
+PermissionLevel = Literal["view", "comment", "suggest", "edit"]
 
 
 class ShareCreate(BaseModel):

@@ -6,7 +6,7 @@ from app.api.deps import CurrentUser, DbSession
 from app.schemas.collab import CollabSession, CollabUser
 from app.services import collab as service
 from app.services import documents as documents_service
-from app.services.permissions import can_edit
+from app.services.permissions import can_suggest
 
 router = APIRouter(prefix="/documents/{document_id}/collab", tags=["collaboration"])
 
@@ -27,7 +27,7 @@ async def start_collab_session(
     # the editor needs no second request to learn who it is labelling.
     caller = CollabUser(id=user.id, email=user.email, display_name=user.display_name)
 
-    session = await service.client_token(document_id, can_write=can_edit(permission))
+    session = await service.client_token(document_id, can_write=can_suggest(permission))
     if session is None:
         return CollabSession(enabled=False, permission=permission.value, user=caller)
 

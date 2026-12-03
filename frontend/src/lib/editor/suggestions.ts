@@ -292,7 +292,11 @@ export function recordSuggestions(
 
 // ---------------------------------------------------------------- the mode
 
-export const suggestKey = new PluginKey<{ on: boolean }>("suggestMode");
+/** Suggest mode's state: on or off, and locked on for someone who may only
+ *  suggest (#63), whose mode cannot be turned off. */
+export type SuggestState = { on: boolean; locked: boolean };
+
+export const suggestKey = new PluginKey<SuggestState>("suggestMode");
 
 declare module "@tiptap/core" {
   interface Commands<ReturnType> {
@@ -304,12 +308,60 @@ declare module "@tiptap/core" {
 }
 
 export const isSuggesting = (state: EditorState) => !!suggestKey.getState(state)?.on;
+export const isSuggestLocked = (state: EditorState) => !!suggestKey.getState(state)?.locked;
+
+/** Whether Suggest mode can record what `tr` does. Text typed, pasted or
+ *  deleted within paragraphs, and formatting, can be; new paragraphs, lists,
+ *  headings, alignment and the like cannot yet, so in Suggest mode they are
+ *  refused rather than made directly. Exported for tests. */
+export function recordable(tr: Transaction): boolean {
+  for (let i = 0; i < tr.steps.length; i++) {
+    const step = tr.steps[i];
+    const doc = tr.docs[i];
+    if (step instanceof AddMarkStep || step instanceof RemoveMarkStep) {
+      const name = (step as unknown as { mark: PMMark }).mark.type.name;
+      if (!FORMATTING.has(name) && !SUGGESTION_MARKS.includes(name)) return false;
+      continue;
+    }
+    if (!(step instanceof ReplaceStep)) return false;
+    const s = step as unknown as { from: number; to: number; slice: Slice };
+    // Inserted content: inline only, into one paragraph.
+    if (s.slice.size) {
+      if (s.slice.openStart !== 0 || s.slice.openEnd !== 0) {
+        // An open slice that is only text is fine (a paste of one line).
+        let blocks = false;
+        s.slice.content.forEach((n) => {
+          if (n.isBlock && !(n.isTextblock && s.slice.content.childCount === 1)) blocks = true;
+        });
+        if (blocks) return false;
+      } else {
+        let inline = true;
+        s.slice.content.forEach((n) => {
+          if (!n.isInline) inline = false;
+        });
+        if (!inline) return false;
+      }
+    }
+    // Deleted content: recorded however many paragraphs it spans (it is put
+    // back, struck); deleting only a boundary — joining two paragraphs — is
+    // not.
+    if (s.to > s.from && !s.slice.size) {
+      const removed = doc.slice(s.from, s.to);
+      if (!hasText(removed.content)) return false;
+    }
+  }
+  return true;
+}
 
 export type SuggestionsOptions = {
   /** Who is suggesting. */
   author: () => SuggestionAuthor;
   /** The clock, for tests. */
   now: () => Date;
+  /** Someone who may only suggest: on from the start, and cannot be turned off. */
+  locked: boolean;
+  /** An edit Suggest mode could not record, and so did not make. */
+  onRefused: (() => void) | null;
 };
 
 /** Suggest mode, and the margin bar beside paragraphs with suggestions. */
@@ -317,28 +369,48 @@ export const Suggestions = Extension.create<SuggestionsOptions>({
   name: "suggestions",
 
   addOptions() {
-    return { author: () => ({ id: "anonymous", name: "Someone" }), now: () => new Date() };
+    return { author: () => ({ id: "anonymous", name: "Someone" }), now: () => new Date(), locked: false, onRefused: null };
   },
 
   addCommands() {
     return {
       setSuggesting:
         (on) =>
-        ({ tr, dispatch }) => {
-          if (dispatch) dispatch(tr.setMeta(suggestKey, { on }).setMeta("addToHistory", false));
+        ({ state, tr, dispatch }) => {
+          const current = suggestKey.getState(state);
+          // Locked on for someone who may only suggest.
+          if (current?.locked && !on) return false;
+          if (dispatch) dispatch(tr.setMeta(suggestKey, { on, locked: !!current?.locked }).setMeta("addToHistory", false));
           return true;
         },
+    };
+  },
+
+  addKeyboardShortcuts() {
+    return {
+      // Ctrl+Shift+E, as in the spec (and Word's track changes).
+      "Mod-Shift-e": () => this.editor.commands.setSuggesting(!isSuggesting(this.editor.state)),
     };
   },
 
   addProseMirrorPlugins() {
     const options = this.options;
     return [
-      new Plugin<{ on: boolean }>({
+      new Plugin<SuggestState>({
         key: suggestKey,
         state: {
-          init: () => ({ on: false }),
-          apply: (tr, value) => (tr.getMeta(suggestKey) as { on: boolean } | undefined) ?? value,
+          init: () => ({ on: options.locked, locked: options.locked }),
+          apply: (tr, value) => (tr.getMeta(suggestKey) as SuggestState | undefined) ?? value,
+        },
+        // What Suggest mode cannot record is refused, not made directly.
+        filterTransaction: (tr, state) => {
+          if (!suggestKey.getState(state)?.on || !tr.docChanged || skip(tr)) return true;
+          // A whole document loaded (setContent): not an edit.
+          const first = tr.steps[0] as unknown as { from?: number; to?: number };
+          if (tr.steps.length === 1 && first.from === 0 && first.to === state.doc.content.size) return true;
+          if (recordable(tr)) return true;
+          options.onRefused?.();
+          return false;
         },
         appendTransaction: (trs, oldState, newState) => {
           if (!suggestKey.getState(newState)?.on) return null;

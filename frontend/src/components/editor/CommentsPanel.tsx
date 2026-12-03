@@ -29,7 +29,7 @@ import { cn } from "@/lib/utils";
  * someone trusted to change the words is not thereby forbidden from discussing
  * them. */
 function canComment(permission: Permission) {
-  return permission === "owner" || permission === "edit" || permission === "comment";
+  return permission === "owner" || permission === "edit" || permission === "suggest" || permission === "comment";
 }
 
 function when(iso: string) {

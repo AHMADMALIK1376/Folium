@@ -5,7 +5,7 @@ import CollaborationCaret from "@tiptap/extension-collaboration-caret";
 import { EditorContent, useEditor, type JSONContent } from "@tiptap/react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { HistoryIcon, MessageSquareIcon, MoreHorizontalIcon, PaperclipIcon } from "lucide-react";
+import { HistoryIcon, LockIcon, MessageSquareIcon, MoreHorizontalIcon, PaperclipIcon } from "lucide-react";
 import type { Editor } from "@tiptap/react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
@@ -154,7 +154,12 @@ function DocumentEditorSurface({
   collab: CollaborationState;
 }) {
   const router = useRouter();
-  const editable = canEdit(document);
+  // Who may type in the document: editors, and suggesters (#63), whose every
+  // change is recorded as a suggestion. Only editors change the rest: the
+  // title, layout, headers and footers, styles, attachments, versions.
+  const suggestOnly = document.permission === "suggest";
+  const editable = canEdit(document) || suggestOnly;
+  const fullEdit = canEdit(document);
   const [title, setTitle] = useState(document.title);
   // Set when a highlight in the document is clicked, so the panel can bring
   // that thread to the reader rather than making them find it.
@@ -263,6 +268,9 @@ function DocumentEditorSurface({
   const sheetArea = useRef<HTMLDivElement>(null);
   // The paste toast, set once the editor exists (it needs the editor).
   const pastedList = useRef<((list: PastedList) => void) | null>(null);
+  // An edit Suggest mode could not record: said once in a while, not on
+  // every keystroke.
+  const refusedSuggestion = useRef<(() => void) | null>(null);
   // Who suggestions are recorded as: the signed-in person, once known.
   const suggestAuthor = useRef({ id: "", name: "Someone" });
   suggestAuthor.current = { id: collab.user?.id ?? "", name: collab.user?.display_name || "Someone" };
@@ -304,6 +312,9 @@ function DocumentEditorSurface({
       // Suggest mode: edits recorded as suggestions, with who made them.
       Suggestions.configure({
         author: () => ({ id: suggestAuthor.current.id, name: suggestAuthor.current.name }),
+        // Someone who may only suggest is always suggesting (#63).
+        locked: document.permission === "suggest",
+        onRefused: () => refusedSuggestion.current?.(),
       }),
       Autoformat.configure({
         isOn: (id) => !preferences().autoformat.off.includes(id),
@@ -412,7 +423,7 @@ function DocumentEditorSurface({
 
   /** Opens a header for editing: the one double-clicked, or page one's. */
   const openHeaderFooter = (target: HeaderFooterTarget) => {
-    if (!editable) return;
+    if (!fullEdit) return;
     if (view !== "page") setView("page");
     setHfTarget(target);
   };
@@ -443,7 +454,7 @@ function DocumentEditorSurface({
     const me = collab.user?.display_name || "Someone";
     // A reader follows the room's styles from the start and never writes them,
     // so it has no need to wait for the room — and must not seed it.
-    if (!editable) {
+    if (!fullEdit) {
       const stop = syncStyles(editor, collab.doc, me, told, false);
       return stop;
     }
@@ -459,7 +470,7 @@ function DocumentEditorSurface({
     };
     // toast is stable; listed values are what the connection depends on.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [collab.enabled, collab.doc, collab.provider, editor, editable]);
+  }, [collab.enabled, collab.doc, collab.provider, editor, fullEdit]);
 
   useEffect(() => {
     if (!editor) return;
@@ -549,7 +560,7 @@ function DocumentEditorSurface({
   // The Paragraph dialog, from the spacing menu or Ctrl+Alt+P.
   const [paragraphDialog, setParagraphDialog] = useState(false);
   useEffect(() => {
-    if (!editable) return;
+    if (!fullEdit) return;
     const onKey = (event: KeyboardEvent) => {
       if (event.ctrlKey && event.altKey && !event.shiftKey && !event.metaKey && event.code === "KeyP") {
         event.preventDefault();
@@ -558,8 +569,24 @@ function DocumentEditorSurface({
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [editable]);
+  }, [fullEdit]);
   const sheetScroller = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    let last = 0;
+    refusedSuggestion.current = () => {
+      if (Date.now() - last < 8000) return;
+      last = Date.now();
+      toast({
+        message: "Suggest mode records text and formatting. New paragraphs, lists and headings can't be suggested yet.",
+      });
+    };
+    return () => {
+      refusedSuggestion.current = null;
+    };
+    // toast is stable.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   // Ctrl+Alt+I opens or closes the Format Inspector. Not Ctrl+Shift+I, which
   // Chrome and Edge keep for their developer tools before a page sees it.
@@ -764,7 +791,7 @@ function DocumentEditorSurface({
         </Link>
 
         <div className="flex min-w-0 flex-1 flex-col">
-          {editable ? (
+          {fullEdit ? (
             <input
               value={title}
               aria-label="Document title"
@@ -817,7 +844,7 @@ function DocumentEditorSurface({
           )}
           <HistoryDialog
             documentId={document.id}
-            canEdit={editable}
+            canEdit={fullEdit}
             trigger={
               <IconButton label="Version history">
                 <HistoryIcon />
@@ -864,16 +891,16 @@ function DocumentEditorSurface({
               <MenuItem shortcut="Ctrl+F" onSelect={() => setFinding(true)}>
                 Find
               </MenuItem>
-              {editable && (
+              {fullEdit && (
                 <MenuItem onSelect={() => setPanel("layout")}>Layout</MenuItem>
               )}
               <MenuItem onSelect={() => setPanel("format")}>Format inspector</MenuItem>
-              {editable && editor && (
+              {editable && !suggestOnly && editor && (
                 <MenuItem onSelect={() => editor.chain().focus().setSuggesting(!isSuggesting(editor.state)).run()}>
                   {isSuggesting(editor.state) ? "Stop suggesting" : "Suggest changes"}
                 </MenuItem>
               )}
-              {editable && (
+              {fullEdit && (
                 <MenuItem onSelect={() => openHeaderFooter({ kind: "header", page: 1 })}>
                   Header &amp; footer
                 </MenuItem>
@@ -951,12 +978,17 @@ function DocumentEditorSurface({
                 />
               ),
             }}
-            paragraph={{ onOpenSettings: () => setParagraphDialog(true) }}
-            layout={{
+            paragraph={fullEdit ? { onOpenSettings: () => setParagraphDialog(true) } : undefined}
+            suggest={{
+              on: isSuggesting(editor.state),
+              locked: suggestOnly,
+              onToggle: () => editor.chain().focus().setSuggesting(!isSuggesting(editor.state)).run(),
+            }}
+            layout={fullEdit ? {
               label: `${PAGE_SIZE_LABELS[shownSetup.size]} · ${presetNameFor(shownSetup.margins) ?? "Custom"}`,
               open: panel === "layout",
               onToggle: () => togglePanel("layout"),
-            }}
+            } : undefined}
           />
           {/* Contextual: appears only while the caret is in a table. */}
           <TableControls editor={editor} />
@@ -1071,7 +1103,7 @@ function DocumentEditorSurface({
                   "folium-page relative bg-page shadow-page print:shadow-none",
                   view === "page" ? "is-paginated" : "",
                   layout ? "has-sections" : "",
-                  editable ? "can-edit-hf" : "",
+                  fullEdit ? "can-edit-hf" : "",
                   hfTarget ? "is-editing-hf" : "",
                 ].join(" ")}
                 style={layout ? ({ "--folium-sheet-width": `${layout.width}px` } as React.CSSProperties) : undefined}
@@ -1106,7 +1138,7 @@ function DocumentEditorSurface({
               )}
               {editor && editable && <SlashMenu editor={editor} />}
               {editor && editable && !hfTarget && <NumberingChip editor={editor} container={sheetArea} />}
-              {editor && editable && (
+              {editor && fullEdit && (
                 <ParagraphDialog editor={editor} open={paragraphDialog} onOpenChange={setParagraphDialog} />
               )}
             </div>
@@ -1134,7 +1166,7 @@ function DocumentEditorSurface({
             <FormatInspector
               editor={editor}
               styles={styles}
-              editable={editable}
+              editable={fullEdit}
               usage={usage}
               onModifyStyle={(id) => setStyleDialog({ open: true, id, draft: styles[id] })}
               onUpdated={(name, taken) =>
@@ -1147,7 +1179,7 @@ function DocumentEditorSurface({
           </SidePanel>
         )}
 
-        {panel === "layout" && editable && editor && (
+        {panel === "layout" && fullEdit && editor && (
           <SidePanel label="Layout" onClose={() => setPanel(null)}>
             <LayoutPanel
               sections={sections.length ? sections : [{ setup: sectionSetupOf(pageSetup), from: 0 }]}
@@ -1172,7 +1204,7 @@ function DocumentEditorSurface({
 
         {panel === "attachments" && document.attachments_enabled && (
           <SidePanel label="Attachments" onClose={() => setPanel(null)}>
-            <AttachmentsPanel documentId={document.id} canEdit={editable} />
+            <AttachmentsPanel documentId={document.id} canEdit={fullEdit} />
           </SidePanel>
         )}
       </div>
@@ -1186,12 +1218,22 @@ function DocumentEditorSurface({
       >
         <PageIndicator editor={editor} />
         <DocumentStats editor={editor} />
-        {/* No hidden modes: while suggesting, the chip says so and turns it off. */}
-        {editor && editable && isSuggesting(editor.state) && (
-          <Chip variant="mode" onDismiss={() => editor.chain().focus().setSuggesting(false).run()}>
-            Suggesting
-          </Chip>
-        )}
+        {/* No hidden modes: while suggesting, the chip says so and turns it
+            off — or, for someone who may only suggest, says that instead. */}
+        {editor && editable && isSuggesting(editor.state) &&
+          (suggestOnly ? (
+            <Chip variant="style">
+              <LockIcon className="size-3" aria-hidden />
+              Suggesting only
+            </Chip>
+          ) : (
+            <Chip variant="mode" onDismiss={() => editor.chain().focus().setSuggesting(false).run()}>
+              Suggesting
+            </Chip>
+          ))}
+        <span role="status" aria-live="polite" className="sr-only">
+          {editor && editable && isSuggesting(editor.state) ? "Suggesting on" : ""}
+        </span>
         {!editable && (
           <Chip variant="style">{document.permission === "comment" ? "Commenting" : "Viewing"}</Chip>
         )}

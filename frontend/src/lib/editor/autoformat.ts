@@ -15,6 +15,8 @@ import type { Node as PMNode } from "@tiptap/pm/model";
 import type { Transaction } from "@tiptap/pm/state";
 import { Mapping, ReplaceStep, type Step, type Transform } from "@tiptap/pm/transform";
 
+import { isSuggesting } from "./suggestions";
+
 export type AutoformatGroup = "Lists" | "Blocks" | "Text";
 
 export type AutoformatRule = {
@@ -81,6 +83,9 @@ function gate(editor: Editor, id: string, rule: InputRule): InputRule {
     handler: (props) => {
       const store = storageOf(editor);
       if (store && !store.isOn(id)) return null;
+      // Paused while suggesting: a list or a heading made as you type would be
+      // a change Suggest mode cannot record yet.
+      if (isSuggesting(props.state)) return null;
       const result = rule.handler(props);
       if (result !== null && store) store.pending = id;
       return result;

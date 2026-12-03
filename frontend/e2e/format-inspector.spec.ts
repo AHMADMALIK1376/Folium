@@ -32,7 +32,9 @@ async function threeOverrides(page: Page) {
   await page.getByRole("button", { name: "Text colour" }).click();
   await page.getByRole("group", { name: "Text colour" }).getByRole("button", { name: "Carmine" }).click();
   await body(page).locator("h2", { hasText: "Phase one" }).click();
-  await page.keyboard.press("Control+Shift+e");
+  // Centre, from Alignment: Ctrl+Shift+E is Suggest mode now (#63).
+  await page.getByRole("button", { name: "Alignment" }).click();
+  await page.getByRole("button", { name: "Align centre" }).click();
 }
 
 test.beforeEach(async ({ page }) => {

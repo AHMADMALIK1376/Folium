@@ -98,6 +98,11 @@ v1 was a single Next.js app with mocked auth and a local SQLite file. None of it
   left, right, first-line and hanging indents, and tab stops (left, centre, right, decimal) — from the
   toolbar, the Paragraph dialog (Ctrl+Alt+P), or the **ruler** above the page in page view. Tab at the
   start of a paragraph indents it and types a tab elsewhere; Esc then Tab leaves the document.
+- **Suggest changes** (⋯ menu): while on, what you type is underlined green, what you delete stays,
+  struck red, and formatting is recorded with what it replaced — each with who and when, and an
+  author-coloured bar in the margin. A "Suggesting ✕" chip shows the mode is on. Suggestions are part
+  of the document, so they survive reload, version restore and live collaboration. Markdown and
+  search read them as accepted.
 - **Jump by heading** with the document outline, and see **word count, character count and reading
   time** — for the whole document, or for whatever is selected.
 - **Change the case** of a selection: upper, lower, or Title Case that leaves the small words alone.
@@ -223,6 +228,7 @@ what to do with it.
 | Inline code | `` ` `` — **contents are never escaped** |
 | Code blocks | fenced, with the language preserved |
 | Blockquotes | `>` |
+| Suggestions | Not carried: exported as if accepted (struck text out, inserted text in); the export warns first |
 | Indents, spacing, tab stops | Not carried: the export warns first. Tab characters survive as text |
 | Lists | `-` and numbered; a numbered list keeps the number it starts at (`4.` stays 4). Which list it continues is not carried, and the export says so |
 | Horizontal rules | `---` |

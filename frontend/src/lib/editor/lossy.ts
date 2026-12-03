@@ -31,6 +31,9 @@ export function lossyFormattingIn(doc: unknown): string[] {
     if (Array.isArray(record.attrs?.tabStops) && record.attrs.tabStops.length) found.add("tab stops");
 
     for (const mark of record.marks ?? []) {
+      if (mark?.type === "suggestionInsert" || mark?.type === "suggestionDelete" || mark?.type === "suggestionFormat") {
+        found.add("suggestions");
+      }
       // A highlight itself travels fine -- it exports as <mark>. Its colour
       // does not, so a yellow and a pink highlight come back identical. That
       // is a real loss and has to be named, or the warning is a lie by
@@ -50,7 +53,7 @@ export function lossyFormattingIn(doc: unknown): string[] {
 
   // A stable order, so the sentence reads the same way every time rather than
   // reshuffling with whatever the document happened to contain first.
-  return ["colour", "highlight colour", "text size", "fonts", "alignment", "paragraph styles", "paragraph spacing and indents", "tab stops", "list continuation"].filter((name) =>
+  return ["colour", "highlight colour", "text size", "fonts", "alignment", "paragraph styles", "paragraph spacing and indents", "tab stops", "list continuation", "suggestions"].filter((name) =>
     found.has(name),
   );
 }

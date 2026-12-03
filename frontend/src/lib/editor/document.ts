@@ -76,11 +76,31 @@ export function countWords(text: string): number {
   return trimmed === "" ? 0 : trimmed.split(/\s+/).length;
 }
 
+/** The text as it reads with pending suggestions accepted: struck text left
+ *  out. The same reading the backend's doc_to_plain_text gives (#62), so the
+ *  word count here and the server's agree. */
+function readingText(doc: PMNode, from = 0, to?: number): string {
+  // Anything less than a real document (a test's stub): the plain reading.
+  if (!doc.content || typeof doc.nodesBetween !== "function") return documentText(doc).text;
+  to ??= doc.content.size;
+  let text = "";
+  let pending = false;
+  doc.nodesBetween(from, to, (node, pos) => {
+    if (node.isText && node.text) {
+      if (node.marks.some((m) => m.type.name === "suggestionDelete")) return false;
+      if (pending && text) text += "\n";
+      pending = false;
+      text += node.text.slice(Math.max(0, from - pos), Math.max(0, to - pos));
+      return false;
+    }
+    if (node.isBlock && text) pending = true;
+    return true;
+  });
+  return text;
+}
+
 export function statisticsOf(doc: PMNode, range?: { from: number; to: number }): Statistics {
-  const text =
-    range && range.to > range.from
-      ? doc.textBetween(range.from, range.to, "\n")
-      : documentText(doc).text;
+  const text = range && range.to > range.from ? readingText(doc, range.from, range.to) : readingText(doc);
 
   const words = countWords(text);
 

@@ -23,6 +23,7 @@ import { SectionBreak } from "./sectionBreak";
 import { StyleAttribute } from "./documentStyles";
 import { ListNumberingAttributes } from "./listNumbering";
 import { ParagraphFormatAttributes } from "./paragraphFormat";
+import { SuggestionDelete, SuggestionFormat, SuggestionInsert } from "./suggestions";
 import { TableOfContents } from "./tableOfContents";
 
 /** The protocols a link may use.
@@ -212,6 +213,12 @@ export function baseExtensions({ withHistory }: { withHistory: boolean }) {
     // Indents, spacing, line spacing and tab stops set on a paragraph itself
     // (paragraphFormat.ts). Lost on Markdown export, and said so.
     ParagraphFormatAttributes,
+    // Suggestions (suggestions.ts): proposed insertions, deletions and
+    // formatting, with who and when. Markdown exports the text as if they
+    // were accepted, and says so first.
+    SuggestionInsert,
+    SuggestionDelete,
+    SuggestionFormat,
     TextAlign.configure({
       // Headings and paragraphs only. Alignment on a list item or a table cell
       // is a different question with its own answers, and this is wide enough.

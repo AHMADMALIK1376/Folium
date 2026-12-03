@@ -103,6 +103,9 @@ v1 was a single Next.js app with mocked auth and a local SQLite file. None of it
   author-coloured bar in the margin. A "Suggesting ✕" chip shows the mode is on. Suggestions are part
   of the document, so they survive reload, version restore and live collaboration. Markdown and
   search read them as accepted.
+- **Review** (top bar): every suggestion, by author, to accept or reject one at a time (A / R from the
+  keyboard) or all at once, each one undo step; more than 20 at once asks first. **Clean view** shows
+  the text as if every suggestion were accepted, without changing it. Suggesters may withdraw their own.
 - **Jump by heading** with the document outline, and see **word count, character count and reading
   time** — for the whole document, or for whatever is selected.
 - **Change the case** of a selection: upper, lower, or Title Case that leaves the small words alone.

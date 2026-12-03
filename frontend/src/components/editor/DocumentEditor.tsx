@@ -5,7 +5,7 @@ import CollaborationCaret from "@tiptap/extension-collaboration-caret";
 import { EditorContent, useEditor, type JSONContent } from "@tiptap/react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { HistoryIcon, LockIcon, MessageSquareIcon, MoreHorizontalIcon, PaperclipIcon } from "lucide-react";
+import { HistoryIcon, ListChecksIcon, LockIcon, MessageSquareIcon, MoreHorizontalIcon, PaperclipIcon } from "lucide-react";
 import type { Editor } from "@tiptap/react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
@@ -108,6 +108,8 @@ import { ParagraphFormat } from "@/lib/editor/paragraphFormat";
 import { isSuggesting, Suggestions } from "@/lib/editor/suggestions";
 import { ParagraphDialog } from "@/components/editor/ParagraphControls";
 import { Ruler } from "@/components/editor/Ruler";
+import { ReviewPanel } from "@/components/editor/ReviewPanel";
+import { suggestionsIn } from "@/lib/editor/review";
 import { loadPreferences, preferences, updatePreferences } from "@/lib/preferences";
 import { NumberingChip } from "@/components/editor/NumberingChip";
 import { Pagination, pagesOf, type PageGeometry } from "@/lib/editor/pagination";
@@ -176,12 +178,17 @@ function DocumentEditorSurface({
   // Layout is for those who may change the document's pages.
   const available: PanelId[] = [
     "comments",
+    // Everyone sees the suggestions; the owner and editors accept them.
+    "review",
     ...(document.attachments_enabled ? (["attachments"] as const) : []),
     ...(canEdit(document) ? (["layout"] as const) : []),
     // Anyone may ask why text looks as it does; only editors get the resets.
     "format",
   ];
   const { panel, setPanel, toggle: togglePanel } = usePanel(available);
+  // Clean view (#64): the text as if every suggestion were accepted. Only how
+  // it looks; reading, not editing, while it is on.
+  const [clean, setClean] = useState(false);
   // Clicking a highlighted passage brings its thread forward, so the panel
   // has to be the one showing.
   useEffect(() => {
@@ -410,8 +417,13 @@ function DocumentEditorSurface({
     // overwritten by that save.
     // Not while a header is open: the body steps back and only the header
     // takes typing.
-    editor.setEditable(editable && !hfTarget, false);
-  }, [editable, editor, hfTarget]);
+    editor.setEditable(editable && !hfTarget && !clean, false);
+  }, [editable, editor, hfTarget, clean]);
+  // How many suggestions the document holds, for the Review button.
+  const suggestionCount = useMemo(() => (editor ? suggestionsIn(editor.state.doc).length : 0),
+    // The document is what it is counted from.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [editor, editor?.state.doc]);
 
   useHeaderFooterSync(editor, headerFooter);
 
@@ -826,6 +838,25 @@ function DocumentEditorSurface({
         </div>
 
         <div className="flex shrink-0 items-center gap-1">
+          <button
+            type="button"
+            aria-label={`Review suggestions (${suggestionCount})`}
+            aria-pressed={panel === "review"}
+            title="Review suggestions"
+            onClick={() => togglePanel("review")}
+            className={[
+              "inline-flex h-8 items-center gap-1.5 rounded-md px-2 text-[13px] focus-visible:outline-2 focus-visible:outline-carmine-500",
+              panel === "review" ? "bg-carmine-100 font-semibold text-carmine-700" : "text-ink-600 hover:bg-carmine-50",
+            ].join(" ")}
+          >
+            <ListChecksIcon className="size-4" aria-hidden />
+            <span className="hidden sm:inline">Review</span>
+            {suggestionCount > 0 && (
+              <span className="inline-flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-carmine-500 px-1 text-[11px] font-semibold text-on-carmine">
+                {suggestionCount}
+              </span>
+            )}
+          </button>
           <IconButton
             label="Comments"
             pressed={panel === "comments"}
@@ -1105,6 +1136,7 @@ function DocumentEditorSurface({
                   layout ? "has-sections" : "",
                   fullEdit ? "can-edit-hf" : "",
                   hfTarget ? "is-editing-hf" : "",
+                  clean ? "folium-clean-view" : "",
                 ].join(" ")}
                 style={layout ? ({ "--folium-sheet-width": `${layout.width}px` } as React.CSSProperties) : undefined}
               >
@@ -1158,6 +1190,22 @@ function DocumentEditorSurface({
               owner={document.owner}
               openComment={openComment}
               onOpenedComment={() => setOpenComment(null)}
+            />
+          </SidePanel>
+        )}
+        {panel === "review" && editor && (
+          <SidePanel
+            label="Review"
+            onClose={() => setPanel(null)}
+            // A full-screen sheet on a phone, where the list needs the room.
+            className="max-lg:fixed max-lg:inset-0 max-lg:z-50"
+          >
+            <ReviewPanel
+              editor={editor}
+              canReview={fullEdit}
+              myId={collab.user?.id ?? null}
+              clean={clean}
+              onCleanChange={setClean}
             />
           </SidePanel>
         )}
@@ -1218,6 +1266,11 @@ function DocumentEditorSurface({
       >
         <PageIndicator editor={editor} />
         <DocumentStats editor={editor} />
+        {clean && (
+          <Chip variant="mode" onDismiss={() => setClean(false)}>
+            Clean view
+          </Chip>
+        )}
         {/* No hidden modes: while suggesting, the chip says so and turns it
             off — or, for someone who may only suggest, says that instead. */}
         {editor && editable && isSuggesting(editor.state) &&

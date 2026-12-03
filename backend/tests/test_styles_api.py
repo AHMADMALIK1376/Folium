@@ -106,3 +106,24 @@ async def test_nonsense_styles_are_refused(client: AsyncClient, email: str, bad:
         f"/api/v1/documents/{doc_id}", json={"styles": bad}, headers=auth_headers(email)
     )
     assert response.status_code == 422
+
+
+async def test_numbered_headings_are_saved(client: AsyncClient, email: str):
+    """Heading numbering (#60) is a style option: it saves with the styles."""
+    doc_id = await make_doc(client, email)
+    styles = {"heading1": {"name": "Heading 1", "numbered": True}, "heading2": {"name": "Heading 2", "numbered": True}}
+    response = await client.patch(
+        f"/api/v1/documents/{doc_id}", json={"styles": styles}, headers=auth_headers(email)
+    )
+    assert response.status_code == 200, response.text
+    assert response.json()["styles"] == styles
+
+
+async def test_numbered_must_be_true_or_false(client: AsyncClient, email: str):
+    doc_id = await make_doc(client, email)
+    response = await client.patch(
+        f"/api/v1/documents/{doc_id}",
+        json={"styles": {"heading1": {"name": "Heading 1", "numbered": "1.1"}}},
+        headers=auth_headers(email),
+    )
+    assert response.status_code == 422

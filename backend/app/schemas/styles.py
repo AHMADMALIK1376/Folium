@@ -40,6 +40,8 @@ class StyleDef(BaseModel):
     line_height: float | None = Field(default=None, ge=0.8, le=3)
     keep_with_next: bool | None = None
     page_break_before: bool | None = None
+    # Headings: drawn with their outline number, 1 / 1.1 / 1.1.1 (#60).
+    numbered: bool | None = None
 
     @field_validator("font_family")
     @classmethod

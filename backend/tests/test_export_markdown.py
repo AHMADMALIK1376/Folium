@@ -598,3 +598,41 @@ def test_an_image_is_not_confused_with_a_link():
     [block] = markdown_to_doc("[a](https://example.com)")["content"]
 
     assert block["type"] == "paragraph"
+
+
+def test_a_list_that_starts_at_five_exports_from_five():
+    """#60: a list's start is its numbers. "Restart at 5" must survive export."""
+    result = doc_to_markdown(
+        doc(
+            {
+                "type": "orderedList",
+                "attrs": {"start": 5, "type": None, "listId": None, "continueFrom": None},
+                "content": [
+                    {"type": "listItem", "content": [paragraph(text("five"))]},
+                    {"type": "listItem", "content": [paragraph(text("six"))]},
+                ],
+            }
+        )
+    )
+    assert result == "5. five\n6. six"
+
+
+def test_a_continuing_list_keeps_its_numbers_through_a_round_trip():
+    """The link to the list above is lossy; the numbers are not."""
+    source = doc(
+        {
+            "type": "orderedList",
+            "attrs": {"start": 1, "listId": "la"},
+            "content": [{"type": "listItem", "content": [paragraph(text("a"))]}],
+        },
+        paragraph(text("between")),
+        {
+            "type": "orderedList",
+            "attrs": {"start": 2, "continueFrom": "la"},
+            "content": [{"type": "listItem", "content": [paragraph(text("b"))]}],
+        },
+    )
+    md = doc_to_markdown(source)
+    assert md == "1. a\n\nbetween\n\n2. b"
+    again = markdown_to_doc(md)
+    assert again["content"][2]["attrs"]["start"] == 2

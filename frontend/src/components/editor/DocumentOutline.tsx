@@ -1,10 +1,11 @@
 "use client";
 
 import type { Editor } from "@tiptap/react";
-import { TextSelection } from "@tiptap/pm/state";
+import { TextSelection, type Transaction } from "@tiptap/pm/state";
 import { useEffect, useState } from "react";
 
 import { outlineOf, type Heading } from "@/lib/editor/document";
+import { changesStyles, stylesIn } from "@/lib/editor/documentStyles";
 import { cn } from "@/lib/utils";
 
 /** Jump to a heading. Word calls it the Navigation Pane.
@@ -23,12 +24,17 @@ export function DocumentOutline({ editor }: { editor: Editor | null }) {
     // Recomputed from the document rather than stored. There is nothing here
     // the document does not already contain, so there is nothing to keep in
     // step and nothing that can go stale.
-    const refresh = () => setHeadings(outlineOf(editor.state.doc));
+    const refresh = () => setHeadings(outlineOf(editor.state.doc, stylesIn(editor.state)));
+
+    // On style changes too: numbering headings is one.
+    const onTransaction = ({ transaction }: { transaction: Transaction }) => {
+      if (transaction.docChanged || changesStyles(transaction)) refresh();
+    };
 
     refresh();
-    editor.on("update", refresh);
+    editor.on("transaction", onTransaction);
     return () => {
-      editor.off("update", refresh);
+      editor.off("transaction", onTransaction);
     };
   }, [editor]);
 
@@ -75,6 +81,9 @@ export function DocumentOutline({ editor }: { editor: Editor | null }) {
                   heading.level >= 3 && "pl-8",
                 )}
               >
+                {heading.number && (
+                  <span className="mr-1.5 tabular-nums text-neutral-400">{heading.number}</span>
+                )}
                 {heading.text}
               </button>
             </li>

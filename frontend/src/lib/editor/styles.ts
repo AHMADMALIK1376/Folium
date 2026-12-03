@@ -33,6 +33,8 @@ export type StyleDef = {
   line_height?: number;
   keep_with_next?: boolean;
   page_break_before?: boolean;
+  /** Headings only: drawn with their outline number, 1 / 1.1 / 1.1.1. */
+  numbered?: boolean;
 };
 
 export type Styles = Record<string, StyleDef>;
@@ -150,9 +152,78 @@ function selectorFor(id: string): string {
   return `${scope} [data-style="${id}"]`;
 }
 
+/** Whether any heading level is numbered. */
+export const headingsNumbered = (styles: Styles) =>
+  [1, 2, 3].some((level) => styles[`heading${level}`]?.numbered);
+
+/** The highest heading level the document uses, counting only the headings
+ *  numbering counts. Numbers start there: a document whose top headings are
+ *  H2s numbers them 1, 2, 3, not 0.1, 0.2, 0.3. */
+export function topHeadingLevel(doc: PMNode): number {
+  let top = 3;
+  doc.descendants((node) => {
+    if (node.type.name === "heading") {
+      if (!node.attrs.styleId) top = Math.min(top, Math.min(Math.max(Number(node.attrs.level) || 1, 1), 3));
+      return false;
+    }
+    return !node.isTextblock;
+  });
+  return top;
+}
+
+/** The CSS counters that number headings, from level `top` down. Every level
+ *  counts once any level is numbered, so an H2 under the second H1 is 2.1 even
+ *  when only H2s show their numbers; only the numbered levels draw them.
+ *  Headings given another style are not counted, here or in headingNumbers,
+ *  and the style menu's samples are not numbered. */
+function numberingCss(styles: Styles, top: number): string[] {
+  if (!headingsNumbered(styles)) return [];
+  const scope = ".folium-prose:not(.folium-style-preview)";
+  const levels = [1, 2, 3].filter((l) => l >= top);
+  const counter = (l: number) => `folium-h${l}`;
+  const rules = [`${scope} { counter-reset: ${levels.map(counter).join(" ")}; }`];
+  for (const level of levels) {
+    const lower = levels.filter((l) => l > level).map(counter);
+    rules.push(
+      `${scope} h${level}:not([data-style]) { counter-increment: ${counter(level)};${lower.length ? ` counter-reset: ${lower.join(" ")};` : ""} }`,
+    );
+  }
+  for (const level of levels) {
+    if (!styles[`heading${level}`]?.numbered) continue;
+    const content = levels
+      .filter((l) => l <= level)
+      .map((l) => `counter(${counter(l)})`)
+      .join(' "." ');
+    rules.push(
+      `${scope} h${level}:not([data-style])::before { content: ${content}; margin-right: 0.6em; font-variant-numeric: tabular-nums; }`,
+    );
+  }
+  return rules;
+}
+
+/** Each heading's number, by position, as the page draws it: "2", "2.1",
+ *  "2.1.3". Empty when no heading level is numbered. The outline and the
+ *  table of contents read this, so they show the same numbers as the page. */
+export function headingNumbers(doc: PMNode, styles: Styles): Map<number, string> {
+  const out = new Map<number, string>();
+  if (!headingsNumbered(styles)) return out;
+  const top = topHeadingLevel(doc);
+  const count = [0, 0, 0];
+  doc.descendants((node, pos) => {
+    if (node.type.name !== "heading") return !node.isTextblock;
+    if (node.attrs.styleId) return false;
+    const level = Math.min(Math.max(Number(node.attrs.level) || 1, 1), 3);
+    count[level - 1] += 1;
+    for (let i = level; i < 3; i++) count[i] = 0;
+    if (styles[`heading${level}`]?.numbered) out.set(pos, count.slice(top - 1, level).join("."));
+    return false;
+  });
+  return out;
+}
+
 /** The stylesheet that draws every paragraph from its style. */
-export function stylesCss(styles: Styles): string {
-  const rules: string[] = [];
+export function stylesCss(styles: Styles, { topHeading = 1 }: { topHeading?: number } = {}): string {
+  const rules: string[] = numberingCss(styles, topHeading);
   for (const id of Object.keys(styles)) {
     // Ids are bounded on the server too; this keeps a bad one out of a selector.
     if (!SAFE_ID.test(id)) continue;

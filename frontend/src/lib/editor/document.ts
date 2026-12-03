@@ -1,6 +1,7 @@
 import type { Node as PMNode } from "@tiptap/pm/model";
 
 import { documentText } from "./anchors";
+import { headingNumbers, type Styles } from "./styles";
 
 /** What a document is, told three ways: its shape, its size, and its case.
  *
@@ -16,6 +17,8 @@ export interface Heading {
   text: string;
   /** Where the heading starts, for scrolling to it. */
   pos: number;
+  /** Its outline number, "2.1", when headings are numbered. */
+  number?: string;
 }
 
 /** Every heading, in document order.
@@ -23,8 +26,9 @@ export interface Heading {
  * Word calls this the Navigation Pane, and it earns its space on exactly the
  * documents where scrolling has stopped working.
  */
-export function outlineOf(doc: PMNode): Heading[] {
+export function outlineOf(doc: PMNode, styles?: Styles): Heading[] {
   const headings: Heading[] = [];
+  const numbers = styles ? headingNumbers(doc, styles) : new Map<number, string>();
 
   doc.descendants((node, pos) => {
     if (node.type.name !== "heading") return true;
@@ -35,6 +39,7 @@ export function outlineOf(doc: PMNode): Heading[] {
       // rather than an unclickable blank row.
       text: node.textContent.trim() || "Untitled heading",
       pos,
+      ...(numbers.has(pos) ? { number: numbers.get(pos) } : {}),
     });
     return false;
   });

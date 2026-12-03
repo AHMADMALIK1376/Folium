@@ -2,7 +2,7 @@ import uuid
 from datetime import datetime
 from typing import Any
 
-from sqlalchemy import DateTime, ForeignKey, Index, func
+from sqlalchemy import CheckConstraint, DateTime, ForeignKey, Index, String, func
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.dialects.postgresql import UUID as PGUUID
 from sqlalchemy.orm import Mapped, mapped_column
@@ -24,5 +24,16 @@ class DocumentVersion(Base):
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), nullable=False
     )
+    # What made it (#65): an autosave snapshot, a name someone gave it, the text
+    # before or after a review, or the text a restore replaced. Named versions
+    # are never pruned.
+    kind: Mapped[str] = mapped_column(String(20), nullable=False, server_default="auto", default="auto")
+    # A named version's name; for the others, a description ("3 accepted").
+    label: Mapped[str | None] = mapped_column(String(120), nullable=True)
 
-    __table_args__ = (Index("idx_versions_document_created", "document_id", "created_at"),)
+    __table_args__ = (
+        Index("idx_versions_document_created", "document_id", "created_at"),
+        CheckConstraint(
+            "kind IN ('auto', 'named', 'review', 'before_review', 'restore')", name="ck_version_kind"
+        ),
+    )

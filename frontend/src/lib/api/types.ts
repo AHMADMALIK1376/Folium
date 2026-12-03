@@ -120,7 +120,13 @@ export interface VersionSummary {
   /** Null when the author's account was deleted — created_by is ON DELETE SET
    *  NULL, so history outlives the account that wrote it. Render "Unknown". */
   author_name: string | null;
+  /** What made it (#65). Named versions are never pruned. */
+  kind: VersionKind;
+  /** A named version's name, or what a review did ("3 accepted, 1 rejected"). */
+  label: string | null;
 }
+
+export type VersionKind = "auto" | "named" | "review" | "before_review" | "restore";
 
 /** One version with its content. The list deliberately omits content, so this
  *  is the only way to see what a version actually holds. */

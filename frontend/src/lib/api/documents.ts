@@ -43,6 +43,9 @@ export interface DocumentPatch {
   /** The paragraph styles, whole. Omit to leave them alone; null returns the
    *  document to the default set. */
   styles?: StylesWire | null;
+  /** Sent with the save that applies a review (#65): what was accepted and
+   *  rejected, so the text before and after are kept as versions. */
+  review?: { accepted: number; rejected: number };
 }
 
 /** Save a document.
@@ -184,6 +187,22 @@ export function diffVersion(id: string, versionId: string): Promise<VersionDiff>
  * Requires edit permission; a viewer gets a 404. Returns the updated document,
  * so the caller can hand the restored content straight to the editor rather
  * than re-fetching it. */
+/** Saves the document as it is now as a named version (#65). */
+export function nameVersion(id: string, label: string): Promise<VersionSummary> {
+  return apiFetch<VersionSummary>(`/api/v1/documents/${id}/versions`, {
+    method: "POST",
+    body: JSON.stringify({ label }),
+  });
+}
+
+/** Renames a version, or with null removes its name. */
+export function renameVersion(id: string, versionId: string, label: string | null): Promise<VersionSummary> {
+  return apiFetch<VersionSummary>(`/api/v1/documents/${id}/versions/${versionId}`, {
+    method: "PATCH",
+    body: JSON.stringify({ label }),
+  });
+}
+
 export function restoreVersion(
   id: string,
   versionId: string,

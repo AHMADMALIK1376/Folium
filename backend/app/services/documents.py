@@ -118,9 +118,17 @@ async def update_document(
         # Title-only updates deliberately snapshot nothing: a title is one
         # string, retyped in seconds, and copying the whole body because someone
         # fixed a typo would spend the budget the interval exists to protect.
-        await versions.maybe_snapshot(db, document, user_id)
+        if data.review is not None:
+            # A review applied (#65): the text before it and after it are both
+            # kept, whatever the snapshot interval says.
+            await versions.snapshot(db, document, user_id, kind="before_review")
+        else:
+            await versions.maybe_snapshot(db, document, user_id)
         document.content = data.content
         document.content_text = doc_to_plain_text(data.content)
+        if data.review is not None:
+            await versions.snapshot(db, document, user_id, kind="review", label=data.review.describe())
+            await versions.prune(db, document.id)
 
     # `in model_fields_set` rather than `is not None`, because None is a
     # meaningful value here — it unfiles the document. Checking for None would

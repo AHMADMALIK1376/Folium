@@ -9,7 +9,11 @@ const listVersions = vi.fn();
 const getVersion = vi.fn();
 const restoreVersion = vi.fn();
 const diffVersion = vi.fn();
+const nameVersion = vi.fn();
+const renameVersion = vi.fn();
 vi.mock("@/lib/api/documents", () => ({
+  nameVersion: (...a: unknown[]) => nameVersion(...a),
+  renameVersion: (...a: unknown[]) => renameVersion(...a),
   listVersions: (...a: unknown[]) => listVersions(...a),
   getVersion: (...a: unknown[]) => getVersion(...a),
   restoreVersion: (...a: unknown[]) => restoreVersion(...a),
@@ -19,6 +23,10 @@ vi.mock("@/lib/api/documents", () => ({
 }));
 
 const { HistoryDialog } = await import("./HistoryDialog");
+const { ToastProvider } = await import("@/components/ui/toast");
+
+/** The dialog toasts after a restore, so it needs the provider above it. */
+const renderDialog = (ui: React.ReactElement) => render(ui, { wrapper: ToastProvider });
 
 function version(overrides: Partial<VersionSummary> = {}): VersionSummary {
   return {
@@ -26,6 +34,8 @@ function version(overrides: Partial<VersionSummary> = {}): VersionSummary {
     created_at: new Date(Date.now() - 90 * 60 * 1000).toISOString(),
     created_by: "u1",
     author_name: "Alice Chen",
+    kind: "auto",
+    label: null,
     ...overrides,
   };
 }
@@ -38,7 +48,7 @@ function doc(text: string) {
 }
 
 async function open(canEdit = true, onRestored = vi.fn()) {
-  render(
+  renderDialog(
     <HistoryDialog documentId="doc-1" canEdit={canEdit} onRestored={onRestored} />,
   );
   await userEvent.click(screen.getByRole("button", { name: /history/i }));
@@ -162,5 +172,74 @@ describe("HistoryDialog", () => {
 
     expect(button).toBeDisabled();
     release({ id: "doc-1", content: doc("x") });
+  });
+});
+
+
+describe("named versions (#65)", () => {
+  const named = version({ id: "v2", kind: "named", label: "Sent to Acme" });
+  const review = version({ id: "v3", kind: "review", label: "3 accepted, 1 rejected" });
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    listVersions.mockResolvedValue([review, named, version()]);
+    getVersion.mockImplementation((_d: string, id: string) =>
+      Promise.resolve({ ...[review, named, version()].find((v) => v.id === id), content: doc("Text") }),
+    );
+    diffVersion.mockResolvedValue({ added: 0, removed: 0, segments: [] });
+  });
+
+  it("shows names, review entries, and filters to named ones", async () => {
+    await open();
+    const list = await screen.findByRole("list", { name: /earlier versions/i });
+    expect(within(list).getByText("Sent to Acme")).toBeInTheDocument();
+    expect(within(list).getByText("Review applied")).toBeInTheDocument();
+    expect(within(list).getByText(/3 accepted, 1 rejected/)).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Named only" }));
+    expect(within(list).getAllByRole("button")).toHaveLength(1);
+  });
+
+  it("names the current version", async () => {
+    nameVersion.mockResolvedValue(named);
+    await open();
+    await userEvent.click(screen.getByRole("button", { name: /Name current version/ }));
+    await userEvent.type(screen.getByRole("textbox", { name: "Name for the current version" }), "  Sent to Acme {Enter}");
+    await waitFor(() => expect(nameVersion).toHaveBeenCalledWith("doc-1", "Sent to Acme"));
+    expect(listVersions).toHaveBeenCalledTimes(2);
+  });
+
+  it("renames, and removes a name", async () => {
+    renameVersion.mockResolvedValue({ ...named, label: "Final" });
+    await open();
+    await userEvent.click(await screen.findByRole("button", { name: /Sent to Acme/ }));
+    await userEvent.click(await screen.findByRole("button", { name: "Rename" }));
+    const field = screen.getByRole("textbox", { name: "Version name" });
+    await userEvent.clear(field);
+    await userEvent.type(field, "Final{Enter}");
+    await waitFor(() => expect(renameVersion).toHaveBeenCalledWith("doc-1", "v2", "Final"));
+    renameVersion.mockResolvedValue({ ...named, kind: "auto", label: null });
+    await userEvent.click(await screen.findByRole("button", { name: "Remove name" }));
+    await waitFor(() => expect(renameVersion).toHaveBeenCalledWith("doc-1", "v2", null));
+  });
+
+  it("Esc in the name field cancels without closing the dialog", async () => {
+    await open();
+    await userEvent.click(screen.getByRole("button", { name: /Name current version/ }));
+    await userEvent.type(screen.getByRole("textbox", { name: "Name for the current version" }), "x{Escape}");
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
+    expect(screen.queryByRole("textbox", { name: "Name for the current version" })).toBeNull();
+  });
+
+  it("offers Restore back after a restore", async () => {
+    restoreVersion.mockResolvedValue({ content: doc("Text") });
+    const onRestored = await open();
+    await userEvent.click(await screen.findByRole("button", { name: /Sent to Acme/ }));
+    await userEvent.click(await screen.findByRole("button", { name: /^restore$/i }));
+    expect(onRestored).toHaveBeenCalled();
+    const back = await screen.findByRole("button", { name: "Restore back" });
+    expect(screen.getByText(/Restored “Sent to Acme” · your text before is kept as a version/)).toBeInTheDocument();
+    listVersions.mockResolvedValue([version({ id: "v9", kind: "restore", label: "Before restoring “Sent to Acme”" }), named]);
+    await userEvent.click(back);
+    await waitFor(() => expect(restoreVersion).toHaveBeenLastCalledWith("doc-1", "v9"));
   });
 });

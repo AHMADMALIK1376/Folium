@@ -2,7 +2,7 @@ import uuid
 from datetime import datetime
 from typing import Any
 
-from pydantic import BaseModel, ConfigDict, Field, computed_field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, computed_field, field_validator, model_validator
 
 from app.config import settings
 from app.schemas.page_setup import PageSetup
@@ -65,6 +65,27 @@ class DocumentCreate(BaseModel):
         return _validate_tiptap_doc(v)
 
 
+class ReviewSummary(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    accepted: int = Field(ge=0, le=100000)
+    rejected: int = Field(ge=0, le=100000)
+
+    @model_validator(mode="after")
+    def _something(self) -> "ReviewSummary":
+        if self.accepted + self.rejected == 0:
+            raise ValueError("A review accepts or rejects at least one suggestion")
+        return self
+
+    def describe(self) -> str:
+        parts = []
+        if self.accepted:
+            parts.append(f"{self.accepted} accepted")
+        if self.rejected:
+            parts.append(f"{self.rejected} rejected")
+        return ", ".join(parts)
+
+
 class DocumentUpdate(BaseModel):
     title: str | None = Field(default=None, min_length=1, max_length=500)
     content: dict[str, Any] | None = None
@@ -89,6 +110,9 @@ class DocumentUpdate(BaseModel):
     page_setup: PageSetup | None = None
     # The paragraph styles, whole. None means back to the default set.
     styles: Styles | None = None
+    # Sent with the save that applies a review (#65): what was done, so the
+    # text before and after are kept as versions, labelled.
+    review: ReviewSummary | None = None
 
     @field_validator("title")
     @classmethod

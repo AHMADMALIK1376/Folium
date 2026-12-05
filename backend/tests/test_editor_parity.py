@@ -31,6 +31,15 @@ NODE_SAMPLES: dict[str, dict] = {
     # It stores nothing: the entries are read out of the document each time it
     # renders. That is exactly why a bare marker round-trips it.
     "tableOfContents": {"type": "tableOfContents"},
+    # Numbered by counting, not by a stored value -- #78, captions.ts/caption.py
+    # style note in import_file.py. The kind decides the label ("Figure"/"Table");
+    # the number is never written to either the node or the Markdown marker.
+    "caption": {
+        "type": "caption",
+        "attrs": {"kind": "figure"},
+        "content": [{"type": "text", "text": "Pipeline overview"}],
+    },
+    "listOfCaptions": {"type": "listOfCaptions", "attrs": {"kind": "figure"}},
     "pageBreak": {"type": "pageBreak"},
     "sectionBreak": {
         "type": "sectionBreak",
@@ -419,6 +428,75 @@ def test_a_table_of_contents_round_trips_as_a_marker():
     # The marker markdown-toc already uses, so the file reads as ordinary
     # Markdown to the tools people have.
     assert "<!-- toc -->" in exported
+    assert markdown_to_doc(exported) == original
+
+
+def test_a_figure_caption_round_trips_with_its_words():
+    original = {
+        "type": "doc",
+        "content": [
+            {
+                "type": "image",
+                "attrs": {"src": "/api/v1/documents/abc/attachments/def/raw", "alt": None, "title": None},
+            },
+            {
+                "type": "caption",
+                "attrs": {"kind": "figure"},
+                "content": [{"type": "text", "text": "The ingestion pipeline"}],
+            },
+        ],
+    }
+
+    exported = doc_to_markdown(original)
+
+    assert "<!-- caption:figure -->The ingestion pipeline" in exported
+    assert markdown_to_doc(exported) == original
+
+
+def test_a_table_caption_keeps_its_own_count():
+    """Figures and tables are numbered separately (#78's rule), so the Markdown
+    marker names the kind and nothing else -- the number is never written, by
+    either kind, and re-reading two captions of different kinds must not
+    confuse one for the other."""
+    original = {
+        "type": "doc",
+        "content": [
+            {"type": "caption", "attrs": {"kind": "figure"}, "content": [{"type": "text", "text": "First figure"}]},
+            {"type": "caption", "attrs": {"kind": "table"}, "content": [{"type": "text", "text": "First table"}]},
+            {"type": "caption", "attrs": {"kind": "figure"}, "content": [{"type": "text", "text": "Second figure"}]},
+        ],
+    }
+
+    exported = doc_to_markdown(original)
+
+    assert exported.count("<!-- caption:figure -->") == 2
+    assert exported.count("<!-- caption:table -->") == 1
+    assert markdown_to_doc(exported) == original
+
+
+def test_an_empty_caption_round_trips():
+    """A caption just inserted, before anyone has typed into it."""
+    original = {"type": "doc", "content": [{"type": "caption", "attrs": {"kind": "table"}, "content": []}]}
+
+    exported = doc_to_markdown(original)
+
+    assert "<!-- caption:table -->" in exported
+    assert markdown_to_doc(exported) == original
+
+
+def test_a_list_of_figures_and_a_list_of_tables_are_different_markers():
+    original = {
+        "type": "doc",
+        "content": [
+            {"type": "listOfCaptions", "attrs": {"kind": "figure"}},
+            {"type": "listOfCaptions", "attrs": {"kind": "table"}},
+        ],
+    }
+
+    exported = doc_to_markdown(original)
+
+    assert "<!-- lof -->" in exported
+    assert "<!-- lot -->" in exported
     assert markdown_to_doc(exported) == original
 
 

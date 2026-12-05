@@ -32,6 +32,7 @@
   "nodes": [
     "blockquote",
     "bulletList",
+    "caption",
     "codeBlock",
     "doc",
     "hardBreak",
@@ -39,6 +40,7 @@
     "horizontalRule",
     "image",
     "listItem",
+    "listOfCaptions",
     "orderedList",
     "pageBreak",
     "paragraph",

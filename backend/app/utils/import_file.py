@@ -28,6 +28,15 @@ SECTION_RE = re.compile(
     r"\s+(\d+(?:\.\d+)?)\s+(\d+(?:\.\d+)?)\s+(\d+(?:\.\d+)?)\s+(\d+(?:\.\d+)?)\s*-->$",
     re.IGNORECASE,
 )
+# A figure or table caption. The number is never stored -- it travels as
+# nothing more than "this is the Nth caption of this kind", read off the
+# document each time, the same policy the contents list and headings already
+# follow (#78) -- so only the kind and the caption's own words are kept here.
+CAPTION_RE = re.compile(r"^<!--\s*caption:(figure|table)\s*-->(.*)$", re.IGNORECASE)
+# A list of figures or a list of tables: like the contents list, a bare marker
+# that holds nothing and is rebuilt from the document's captions on read.
+LIST_OF_FIGURES_RE = re.compile(r"^<!--\s*lof\s*-->$", re.IGNORECASE)
+LIST_OF_TABLES_RE = re.compile(r"^<!--\s*lot\s*-->$", re.IGNORECASE)
 
 
 def _inches(margins: dict[str, Any], edge: str) -> str:
@@ -452,6 +461,30 @@ def markdown_to_doc(md: str) -> dict[str, Any]:
         if TOC_RE.match(line):
             close_list()
             content.append({"type": "tableOfContents"})
+            index += 1
+            continue
+
+        if caption := CAPTION_RE.match(line):
+            close_list()
+            content.append(
+                {
+                    "type": "caption",
+                    "attrs": {"kind": caption.group(1).lower()},
+                    "content": _inline(caption.group(2)),
+                }
+            )
+            index += 1
+            continue
+
+        if LIST_OF_FIGURES_RE.match(line):
+            close_list()
+            content.append({"type": "listOfCaptions", "attrs": {"kind": "figure"}})
+            index += 1
+            continue
+
+        if LIST_OF_TABLES_RE.match(line):
+            close_list()
+            content.append({"type": "listOfCaptions", "attrs": {"kind": "table"}})
             index += 1
             continue
 
@@ -960,6 +993,20 @@ def doc_to_markdown(doc: dict[str, Any]) -> str:
             # every time it renders -- so a bare marker carries all of it and
             # comes back as precisely itself.
             chunks.append("<!-- toc -->")
+
+        elif kind == "caption":
+            attrs = block.get("attrs")
+            caption_kind = attrs.get("kind") if isinstance(attrs, dict) else "figure"
+            caption_kind = caption_kind if caption_kind in ("figure", "table") else "figure"
+            # The number is never written here either -- re-imported, it is
+            # counted again from scratch, the same promise the contents list
+            # and numbered headings make.
+            chunks.append(f"<!-- caption:{caption_kind} -->{_inline_to_markdown(block.get('content'))}")
+
+        elif kind == "listOfCaptions":
+            attrs = block.get("attrs")
+            caption_kind = attrs.get("kind") if isinstance(attrs, dict) else "figure"
+            chunks.append("<!-- lot -->" if caption_kind == "table" else "<!-- lof -->")
 
         elif kind == "pageBreak":
             chunks.append("<!-- pagebreak -->")

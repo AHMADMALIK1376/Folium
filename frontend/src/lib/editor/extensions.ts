@@ -17,6 +17,7 @@ import StarterKit from "@tiptap/starter-kit";
 
 import { gated } from "./autoformat";
 import { BookmarkMark } from "./bookmarks";
+import { Caption, ListOfCaptions } from "./captions";
 import { FontSize } from "./fontSize";
 import { PageBreak } from "./pageBreak";
 import { SectionBreak } from "./sectionBreak";
@@ -197,6 +198,12 @@ export function baseExtensions({ withHistory }: { withHistory: boolean }) {
     // Holds nothing: the entries are read out of the document every time it
     // renders, which is why it round-trips as a bare "<!-- toc -->" marker.
     TableOfContents,
+    // An editable paragraph numbered "Figure N"/"Table N" by CSS counters
+    // (globals.css), not stored — deleting a figure above renumbers every one
+    // after it for free (captions.ts). Its own list (below) reads the numbers
+    // back out the same way the table of contents reads headings.
+    Caption,
+    ListOfCaptions,
     // A new page starts after it. Like the contents list it holds nothing, so
     // it round-trips through Markdown as a bare "<!-- pagebreak -->" marker.
     PageBreak,

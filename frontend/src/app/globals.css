@@ -407,12 +407,48 @@
 
 /* The contents list is document content, so unlike the Outline panel it prints.
    Its buttons are links in everything but markup, and should read as text. */
-.folium-toc button {
+.folium-toc button,
+.folium-list-of-captions button {
   background: none;
   border: 0;
   padding: 0;
   font: inherit;
   cursor: pointer;
+}
+
+/* Figure and table captions, numbered the way headings are (above): the
+   browser counts, nothing is stored (#78, captions.ts). Figures and tables
+   count separately, so the label is drawn per kind rather than sharing one
+   counter. */
+.folium-prose {
+  counter-reset: folium-figure folium-table;
+}
+
+.folium-prose .folium-caption[data-caption="figure"] {
+  counter-increment: folium-figure;
+}
+
+.folium-prose .folium-caption[data-caption="figure"]::before {
+  content: "Figure " counter(folium-figure) ": ";
+}
+
+.folium-prose .folium-caption[data-caption="table"] {
+  counter-increment: folium-table;
+}
+
+.folium-prose .folium-caption[data-caption="table"]::before {
+  content: "Table " counter(folium-table) ": ";
+}
+
+.folium-prose .folium-caption {
+  font-size: 0.9em;
+  color: var(--color-neutral-600);
+}
+
+.folium-prose .folium-caption::before {
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: inherit;
 }
 
 .folium-prose sub,

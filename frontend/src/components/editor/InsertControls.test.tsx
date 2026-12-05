@@ -25,6 +25,8 @@ function stubEditor({ empty = false }: { empty?: boolean } = {}) {
     "setBookmark",
     "unsetMark",
     "insertTableOfContents",
+    "insertCaption",
+    "insertListOfCaptions",
   ]) {
     chain[name] = (...args: unknown[]) => {
       calls.push({ name, args });
@@ -56,6 +58,8 @@ describe("InsertControls", () => {
       "Bookmark",
       "Cross-reference",
       "Table of contents",
+      "Caption",
+      "List of figures or tables",
     ]) {
       expect(screen.getByRole("button", { name })).toBeInTheDocument();
     }
@@ -199,5 +203,25 @@ describe("InsertControls", () => {
     await userEvent.click(screen.getByRole("button", { name: "Table of contents" }));
 
     expect(calls.some((call) => call.name === "insertTableOfContents")).toBe(true);
+  });
+
+  it("inserts a figure or a table caption from the Caption menu", async () => {
+    const { editor, calls } = stubEditor();
+    render(<InsertControls editor={editor} />);
+
+    await userEvent.click(screen.getByRole("button", { name: "Caption" }));
+    await userEvent.click(screen.getByRole("button", { name: "Table caption" }));
+
+    expect(calls.find((call) => call.name === "insertCaption")?.args[0]).toBe("table");
+  });
+
+  it("inserts a list of figures or a list of tables from the List menu", async () => {
+    const { editor, calls } = stubEditor();
+    render(<InsertControls editor={editor} />);
+
+    await userEvent.click(screen.getByRole("button", { name: "List of figures or tables" }));
+    await userEvent.click(screen.getByRole("button", { name: "List of figures" }));
+
+    expect(calls.find((call) => call.name === "insertListOfCaptions")?.args[0]).toBe("figure");
   });
 });

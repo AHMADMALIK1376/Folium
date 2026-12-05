@@ -110,6 +110,11 @@ v1 was a single Next.js app with mocked auth and a local SQLite file. None of it
   (the 50-version limit only drops unnamed ones). Restoring keeps what it replaced as a version, so
   "Restore back" is one click, and never deletes anything later. Applying a review keeps the text
   before and after, labelled "Review applied · 3 accepted, 1 rejected".
+- **Captions for figures and tables** (toolbar's Caption menu): an editable line numbered "Figure N"
+  or "Table N" by the browser as you type, never stored — move or delete one and every number after
+  it is right again with nothing to update. **List of figures** and **List of tables** read the whole
+  document's captions and jump to any of them; both stay in step the same way the table of contents
+  does.
 - **Jump by heading** with the document outline, and see **word count, character count and reading
   time** — for the whole document, or for whatever is selected.
 - **Change the case** of a selection: upper, lower, or Title Case that leaves the small words alone.
@@ -559,6 +564,16 @@ reason on screen.
 **A table of contents** that lists the document's headings and follows them.
 Rename a heading and the list changes; there is no "update field" step, because
 there is nothing stored to update.
+
+**Captions** for figures and tables follow the same rule for the one thing that
+really could go stale: the *number*. "Figure 3" is never written down anywhere —
+it is counted, by CSS in the editor and by a plain function everywhere else — so
+inserting or deleting a figure above renumbers every one after it for free.
+Unlike the contents list, a caption is not an atom: the words themselves are an
+ordinary editable paragraph, round-tripping as `<!-- caption:figure -->` or
+`<!-- caption:table -->` followed by the text. **List of figures** and **list of
+tables** are atoms, the same shape as the contents list, and round-trip as bare
+`<!-- lof -->` / `<!-- lot -->` markers.
 
 ### Why these were cheap
 

@@ -10,6 +10,7 @@ import {
   slugifyBookmark,
   type Bookmark,
 } from "@/lib/editor/bookmarks";
+import { CAPTION_KINDS, type CaptionKind } from "@/lib/editor/captions";
 import { formatOptions } from "@/lib/editor/dateTime";
 import { SYMBOL_GROUPS, searchSymbols } from "@/lib/editor/symbols";
 
@@ -348,6 +349,92 @@ function CrossReferenceButton({
   );
 }
 
+// ------------------------------------------------------------------ captions
+
+const CAPTION_LABEL: Record<CaptionKind, string> = { figure: "Figure", table: "Table" };
+const LIST_LABEL: Record<CaptionKind, string> = { figure: "List of figures", table: "List of tables" };
+
+/** A small menu rather than two toolbar buttons, the same trade-off the
+ *  cross-reference picker below makes: a figure caption and a table caption are
+ *  the same action with a different label, and the menu scales to a third kind
+ *  without the toolbar growing.
+ */
+function CaptionButton({ editor }: { editor: Editor }) {
+  const [open, setOpen] = useState(false);
+
+  return (
+    <PopoverPrimitive.Root open={open} onOpenChange={setOpen}>
+      <PopoverPrimitive.Trigger
+        aria-label="Caption"
+        title="Caption a figure or a table — numbered automatically"
+        onMouseDown={keepSelection}
+        className={TRIGGER}
+      >
+        Caption
+      </PopoverPrimitive.Trigger>
+
+      <PopoverPrimitive.Portal>
+        <PopoverPrimitive.Content sideOffset={6} align="start" className={`${PANEL} w-48`}>
+          <div role="group" aria-label="Caption" className="grid gap-0.5">
+            {CAPTION_KINDS.map((kind) => (
+              <button
+                key={kind}
+                type="button"
+                onMouseDown={keepSelection}
+                onClick={() => {
+                  editor.chain().focus().insertCaption(kind).run();
+                  setOpen(false);
+                }}
+                className="rounded-md px-2 py-1 text-left text-xs text-neutral-700 hover:bg-neutral-100"
+              >
+                {CAPTION_LABEL[kind]} caption
+              </button>
+            ))}
+          </div>
+        </PopoverPrimitive.Content>
+      </PopoverPrimitive.Portal>
+    </PopoverPrimitive.Root>
+  );
+}
+
+function ListOfCaptionsButton({ editor }: { editor: Editor }) {
+  const [open, setOpen] = useState(false);
+
+  return (
+    <PopoverPrimitive.Root open={open} onOpenChange={setOpen}>
+      <PopoverPrimitive.Trigger
+        aria-label="List of figures or tables"
+        title="Insert a list of figures or tables"
+        onMouseDown={keepSelection}
+        className={TRIGGER}
+      >
+        List
+      </PopoverPrimitive.Trigger>
+
+      <PopoverPrimitive.Portal>
+        <PopoverPrimitive.Content sideOffset={6} align="start" className={`${PANEL} w-48`}>
+          <div role="group" aria-label="List of figures or tables" className="grid gap-0.5">
+            {CAPTION_KINDS.map((kind) => (
+              <button
+                key={kind}
+                type="button"
+                onMouseDown={keepSelection}
+                onClick={() => {
+                  editor.chain().focus().insertListOfCaptions(kind).run();
+                  setOpen(false);
+                }}
+                className="rounded-md px-2 py-1 text-left text-xs text-neutral-700 hover:bg-neutral-100"
+              >
+                {LIST_LABEL[kind]}
+              </button>
+            ))}
+          </div>
+        </PopoverPrimitive.Content>
+      </PopoverPrimitive.Portal>
+    </PopoverPrimitive.Root>
+  );
+}
+
 // ------------------------------------------------------------------- insert
 
 /** The Insert row: things that go *into* a document rather than change how it
@@ -387,6 +474,8 @@ export function InsertControls({ editor }: { editor: Editor }) {
       >
         Contents
       </button>
+      <CaptionButton editor={editor} />
+      <ListOfCaptionsButton editor={editor} />
       <button
         type="button"
         aria-label="Page break"

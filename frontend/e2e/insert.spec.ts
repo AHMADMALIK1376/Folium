@@ -156,6 +156,84 @@ test("a passage can be bookmarked and then cross-referenced", async ({ page }) =
   await expect(body(page).locator('a[href="#methods"]')).toHaveCount(1);
 });
 
+test("figure and table captions number themselves, and renumber on insert", async ({
+  page,
+}) => {
+  // The issue's own scenario (#78): insert a figure before an existing one and
+  // every number after it updates, because nothing is stored to go stale.
+  test.slow();
+
+  await signUp(page, uniqueEmail("ins-caption"));
+  await openNewDocument(page);
+
+  await body(page).click();
+  await body(page).pressSequentially("Some prose.\n");
+
+  await (await tool(page, "Caption")).click();
+  await page.getByRole("button", { name: "Figure caption" }).click();
+  await page.keyboard.type("Pipeline overview");
+
+  await expect(body(page)).toContainText("Figure 1Pipeline overview");
+
+  await page.keyboard.press("Enter");
+  await (await tool(page, "Caption")).click();
+  await page.getByRole("button", { name: "Table caption" }).click();
+  await page.keyboard.type("Throughput by region");
+
+  // A table counts on its own: the second caption in the document is still
+  // "Figure 1" and "Table 1", not "Figure 1" and "Figure 2".
+  await expect(body(page)).toContainText("Figure 1Pipeline overview");
+  await expect(body(page)).toContainText("Table 1Throughput by region");
+
+  // Now put a second figure above the first one.
+  await body(page).getByText("Some prose.").click();
+  await page.keyboard.press("End");
+  await page.keyboard.press("Enter");
+  await (await tool(page, "Caption")).click();
+  await page.getByRole("button", { name: "Figure caption" }).click();
+  await page.keyboard.type("Inserted above");
+
+  await expect(body(page)).toContainText("Figure 1Inserted above");
+  await expect(body(page)).toContainText("Figure 2Pipeline overview");
+  await expect(body(page)).toContainText("Table 1Throughput by region");
+
+  await expect(page.getByRole("status", { name: /save status/i })).toHaveText(/^saved$/i);
+  await page.reload();
+  await expect(body(page)).toContainText("Figure 2Pipeline overview");
+});
+
+test("a list of figures reads itself off the document's captions", async ({ page }) => {
+  test.slow();
+
+  await signUp(page, uniqueEmail("ins-lof"));
+  await openNewDocument(page);
+
+  await body(page).click();
+  await (await tool(page, "Caption")).click();
+  await page.getByRole("button", { name: "Figure caption" }).click();
+  await page.keyboard.type("First diagram");
+  await page.keyboard.press("Enter");
+  await (await tool(page, "Caption")).click();
+  await page.getByRole("button", { name: "Figure caption" }).click();
+  await page.keyboard.type("Second diagram");
+  await page.keyboard.press("Enter");
+
+  await (await tool(page, "List of figures or tables")).click();
+  await page.getByRole("button", { name: "List of figures" }).click();
+
+  const list = body(page).locator(".folium-list-of-captions");
+  await expect(list).toBeVisible();
+  await expect(list).toContainText("First diagram");
+  await expect(list).toContainText("Second diagram");
+
+  // Holds nothing of its own: renaming a caption's text is reflected with no
+  // "update this list" step, same as the table of contents.
+  await body(page).getByText("First diagram").click();
+  await page.keyboard.press("End");
+  await page.keyboard.type(" (revised)");
+  await expect(list).toContainText("First diagram (revised)");
+});
+
 test("a bookmark and a table of contents survive a Markdown round trip", async ({
   page,
 }) => {

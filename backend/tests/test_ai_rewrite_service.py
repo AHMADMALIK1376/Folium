@@ -15,6 +15,7 @@ from app.config import settings
 from app.db.session import AsyncSessionLocal
 from app.models import AiRequest, Document, User
 from app.schemas.ai import RewriteRequest
+from app.services.ai import pipeline as pipeline_module
 from app.services.ai import rewrite as rewrite_module
 
 
@@ -85,12 +86,16 @@ def ai_configured(monkeypatch):
     monkeypatch.setattr(settings, "ai_daily_limit", 20)
 
 
-async def _make_user_and_doc(content_text: str = "Some document text.") -> tuple[User, Document]:
+def _doc_content(text: str) -> dict:
+    return {"type": "doc", "content": [{"type": "paragraph", "content": [{"type": "text", "text": text}]}]}
+
+
+async def _make_user_and_doc(text: str = "Some document text.") -> tuple[User, Document]:
     async with AsyncSessionLocal() as session:
         user = User(email=f"{uuid.uuid4()}@example.com", display_name="Rewriter")
         session.add(user)
         await session.flush()
-        doc = Document(owner_id=user.id, title="Doc", content_text=content_text)
+        doc = Document(owner_id=user.id, title="Doc", content=_doc_content(text), content_text=text)
         session.add(doc)
         await session.commit()
         await session.refresh(user)
@@ -132,7 +137,7 @@ def test_ai_requests_has_no_column_that_could_hold_content():
 async def test_streams_deltas_then_done(monkeypatch):
     user, doc = await _make_user_and_doc()
     fake = FakeOpenStream(FakeStream(["Hello", " there."], FakeMessage(FakeUsage(10, 4))))
-    monkeypatch.setattr(rewrite_module, "open_stream", fake)
+    monkeypatch.setattr(pipeline_module, "open_stream", fake)
 
     req = RewriteRequest.model_validate({"selection": {"from": 0, "to": 5}, "instruction": "shorter"})
     async with AsyncSessionLocal() as session:
@@ -167,7 +172,7 @@ async def test_the_kill_switch_short_circuits_before_any_call(monkeypatch):
         nonlocal called
         called = True
 
-    monkeypatch.setattr(rewrite_module, "open_stream", fail_if_called)
+    monkeypatch.setattr(pipeline_module, "open_stream", fail_if_called)
 
     req = RewriteRequest.model_validate({"selection": {"from": 0, "to": 5}, "instruction": "shorter"})
     async with AsyncSessionLocal() as session:
@@ -216,7 +221,7 @@ async def test_limit_reached_stops_before_logging_a_new_attempt(monkeypatch):
 
 async def test_an_upstream_failure_still_counts_the_attempt_and_reports_cleanly(monkeypatch):
     user, doc = await _make_user_and_doc()
-    monkeypatch.setattr(rewrite_module, "open_stream", FakeFailingOpenStream())
+    monkeypatch.setattr(pipeline_module, "open_stream", FakeFailingOpenStream())
 
     req = RewriteRequest.model_validate({"selection": {"from": 0, "to": 5}, "instruction": "shorter"})
     async with AsyncSessionLocal() as session:
@@ -233,7 +238,7 @@ async def test_an_upstream_failure_still_counts_the_attempt_and_reports_cleanly(
 async def test_a_tone_instruction_is_woven_into_the_system_prompt(monkeypatch):
     user, doc = await _make_user_and_doc()
     fake = FakeOpenStream(FakeStream(["ok"], FakeMessage(FakeUsage(1, 1))))
-    monkeypatch.setattr(rewrite_module, "open_stream", fake)
+    monkeypatch.setattr(pipeline_module, "open_stream", fake)
 
     req = RewriteRequest.model_validate(
         {"selection": {"from": 0, "to": 5}, "instruction": "tone", "tone": "formal"}
@@ -243,4 +248,63 @@ async def test_a_tone_instruction_is_woven_into_the_system_prompt(monkeypatch):
 
     system, user_text = fake.calls[0]
     assert "formal" in system
-    assert user_text == doc.content_text
+    # A single-paragraph document: no heading to put in an outline, no other
+    # block to be a neighbour -- just the passage itself, labelled.
+    assert user_text == "Passage to rewrite:\nSome document text."
+
+
+async def test_a_custom_instructions_own_wording_reaches_the_system_prompt(monkeypatch):
+    user, doc = await _make_user_and_doc()
+    fake = FakeOpenStream(FakeStream(["ok"], FakeMessage(FakeUsage(1, 1))))
+    monkeypatch.setattr(pipeline_module, "open_stream", fake)
+
+    req = RewriteRequest.model_validate(
+        {
+            "selection": {"from": 0, "to": 5},
+            "instruction": "custom",
+            "detail": "make it sound like a press release",
+        }
+    )
+    async with AsyncSessionLocal() as session:
+        [b async for b in rewrite_module.stream_rewrite(session, document=doc, user=user, request=req)]
+
+    system, _user_text = fake.calls[0]
+    assert "make it sound like a press release" in system
+
+
+async def test_a_selection_past_the_end_of_the_document_is_reported_as_too_long():
+    """The schema accepts any non-decreasing, non-negative range -- it has
+    no document to check against. Once this reaches a real one, a range
+    past its end (most likely a stale selection: the document changed
+    underneath it) is reported the same way an oversized one is."""
+    user, doc = await _make_user_and_doc("Short.")
+    req = RewriteRequest.model_validate({"selection": {"from": 0, "to": 100_000}, "instruction": "shorter"})
+    async with AsyncSessionLocal() as session:
+        frames = [b async for b in rewrite_module.stream_rewrite(session, document=doc, user=user, request=req)]
+    assert _events(frames) == [("error", {"code": "too_long"})]
+
+
+async def test_an_oversized_selection_is_reported_as_too_long_without_logging_an_attempt():
+    user, doc = await _make_user_and_doc("word " * 2000)
+    req = RewriteRequest.model_validate({"selection": {"from": 0, "to": 9000}, "instruction": "shorter"})
+    async with AsyncSessionLocal() as session:
+        frames = [b async for b in rewrite_module.stream_rewrite(session, document=doc, user=user, request=req)]
+    assert _events(frames) == [("error", {"code": "too_long"})]
+
+    async with AsyncSessionLocal() as session:
+        count = len((await session.execute(select(AiRequest).where(AiRequest.user_id == user.id)))
+                     .scalars().all())
+    assert count == 0
+
+
+async def test_the_kill_switch_is_checked_before_the_selection_is_even_read(monkeypatch):
+    """Cheap, document-free work first: a disabled deployment never pays for
+    walking the document just to find out it won't be used."""
+    monkeypatch.setattr(settings, "ai_enabled", False)
+    user, doc = await _make_user_and_doc("Short.")
+    # A selection that would otherwise be rejected as too_long, to prove the
+    # kill switch -- not the selection check -- is what answered.
+    req = RewriteRequest.model_validate({"selection": {"from": 0, "to": 100_000}, "instruction": "shorter"})
+    async with AsyncSessionLocal() as session:
+        frames = [b async for b in rewrite_module.stream_rewrite(session, document=doc, user=user, request=req)]
+    assert _events(frames) == [("error", {"code": "ai_disabled"})]

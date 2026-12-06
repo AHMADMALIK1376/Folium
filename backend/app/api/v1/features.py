@@ -19,4 +19,5 @@ async def features(user: CurrentUser) -> Features:
         collaboration=settings.collaboration_enabled,
         attachments=settings.attachments_enabled,
         github_publish=settings.github_publish_enabled,
+        ai=settings.ai_available,
     )

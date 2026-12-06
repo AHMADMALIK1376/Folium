@@ -12,7 +12,7 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog";
-import { exportMarkdown } from "@/lib/api/documents";
+import { exportDocx, exportMarkdown } from "@/lib/api/documents";
 import { lossyWarning } from "@/lib/editor/lossy";
 
 /** Take a document out of Folium.
@@ -40,34 +40,50 @@ export function ExportDialog({
   // Controlled when opened from a menu (the editor's More menu), else its own.
   const open = openProp ?? ownOpen;
   const setOpen = onOpenChange ?? setOwnOpen;
-  const [busy, setBusy] = useState(false);
+  const [busy, setBusy] = useState<"markdown" | "docx" | null>(null);
   const [error, setError] = useState<unknown>(null);
 
   const warning = lossyWarning(content);
 
+  const saveBlob = (blob: Blob, filename: string) => {
+    // An object URL and a synthetic click: the only way to save a file the
+    // browser fetched with an Authorization header, since a plain link
+    // cannot carry one.
+    const url = URL.createObjectURL(blob);
+    const link = window.document.createElement("a");
+    link.href = url;
+    link.download = filename;
+    window.document.body.appendChild(link);
+    link.click();
+    link.remove();
+    URL.revokeObjectURL(url);
+  };
+
   const downloadMarkdown = async () => {
     setError(null);
-    setBusy(true);
+    setBusy("markdown");
     try {
       const { blob, filename } = await exportMarkdown(documentId);
-
-      // An object URL and a synthetic click: the only way to save a file the
-      // browser fetched with an Authorization header, since a plain link
-      // cannot carry one.
-      const url = URL.createObjectURL(blob);
-      const link = window.document.createElement("a");
-      link.href = url;
-      link.download = filename;
-      window.document.body.appendChild(link);
-      link.click();
-      link.remove();
-      URL.revokeObjectURL(url);
-
+      saveBlob(blob, filename);
       setOpen(false);
     } catch (e) {
       setError(e);
     } finally {
-      setBusy(false);
+      setBusy(null);
+    }
+  };
+
+  const downloadDocx = async () => {
+    setError(null);
+    setBusy("docx");
+    try {
+      const { blob, filename } = await exportDocx(documentId);
+      saveBlob(blob, filename);
+      setOpen(false);
+    } catch (e) {
+      setError(e);
+    } finally {
+      setBusy(null);
     }
   };
 
@@ -121,10 +137,13 @@ export function ExportDialog({
         )}
 
         <div className="grid gap-2">
-          <Button onClick={downloadMarkdown} disabled={busy}>
-            {busy ? "Preparing…" : "Download as Markdown"}
+          <Button onClick={downloadMarkdown} disabled={busy != null}>
+            {busy === "markdown" ? "Preparing…" : "Download as Markdown"}
           </Button>
-          <Button variant="outline" onClick={printToPdf} disabled={busy}>
+          <Button variant="outline" onClick={downloadDocx} disabled={busy != null}>
+            {busy === "docx" ? "Preparing…" : "Download as Word (.docx)"}
+          </Button>
+          <Button variant="outline" onClick={printToPdf} disabled={busy != null}>
             Print or save as PDF
           </Button>
         </div>

@@ -22,6 +22,7 @@ const {
   getVersion,
   restoreVersion,
   exportMarkdown,
+  exportDocx,
   listAttachments,
   uploadAttachment,
   attachmentUrl,
@@ -375,5 +376,68 @@ describe("exportMarkdown", () => {
 
     await expect(exportMarkdown("doc-1")).rejects.toBeInstanceOf(ApiError);
     expect(fetchMock).not.toHaveBeenCalled();
+  });
+});
+
+describe("exportDocx", () => {
+  const docxBytes = "docx-bytes";
+  const docxType = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
+
+  function response(init: ResponseInit = {}) {
+    return new Response(docxBytes, {
+      status: 200,
+      headers: { "Content-Type": docxType },
+      ...init,
+    });
+  }
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    getSession.mockResolvedValue({
+      data: { session: { access_token: "token-abc" } },
+    });
+    process.env.NEXT_PUBLIC_API_URL = "http://api.test";
+  });
+
+  it("requests the export endpoint with format=docx", async () => {
+    const fetchMock = vi.spyOn(globalThis, "fetch").mockResolvedValue(
+      response({
+        headers: { "Content-Disposition": 'attachment; filename="a.docx"' },
+      }),
+    );
+
+    await exportDocx("doc-1");
+
+    const [url] = fetchMock.mock.calls[0];
+    expect(url).toBe("http://api.test/api/v1/documents/doc-1/export?format=docx");
+  });
+
+  it("falls back to document.docx, not document.md, when the header is missing", async () => {
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(response());
+
+    const { filename } = await exportDocx("doc-1");
+
+    expect(filename).toBe("document.docx");
+  });
+
+  it("takes the filename from the header the server sent", async () => {
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(
+      response({
+        headers: { "Content-Disposition": 'attachment; filename="Quarterly-plan.docx"' },
+      }),
+    );
+
+    const { filename } = await exportDocx("doc-1");
+
+    expect(filename).toBe("Quarterly-plan.docx");
+  });
+
+  it("raises an ApiError carrying the status", async () => {
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(
+      new Response("Not Found", { status: 404, statusText: "Not Found" }),
+    );
+
+    await expect(exportDocx("doc-1")).rejects.toBeInstanceOf(ApiError);
+    await expect(exportDocx("doc-1")).rejects.toMatchObject({ status: 404 });
   });
 });

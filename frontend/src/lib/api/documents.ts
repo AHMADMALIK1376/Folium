@@ -305,15 +305,18 @@ export function deleteAttachment(
   });
 }
 
-/** Download a document as Markdown.
+/** Download a document in one of the server's export formats.
  *
  * Does not go through apiFetch, which parses every response as JSON — this one
  * is a file. It repeats only the token read, and returns the body together with
  * the filename the server chose, so the browser saves it under the document's
- * own name rather than something invented here.
+ * own name rather than something invented here. `fallback` is only for the
+ * rare response that has no Content-Disposition header at all.
  */
-export async function exportMarkdown(
+async function downloadExport(
   id: string,
+  format: "markdown" | "docx",
+  fallback: string,
 ): Promise<{ blob: Blob; filename: string }> {
   const { createClient } = await import("@/lib/supabase/client");
   const {
@@ -323,9 +326,10 @@ export async function exportMarkdown(
   if (!session) throw new ApiError(0, "Not signed in");
 
   const base = process.env.NEXT_PUBLIC_API_URL ?? "";
-  const response = await fetch(`${base}/api/v1/documents/${id}/export?format=markdown`, {
-    headers: { Authorization: `Bearer ${session.access_token}` },
-  });
+  const response = await fetch(
+    `${base}/api/v1/documents/${id}/export?format=${format}`,
+    { headers: { Authorization: `Bearer ${session.access_token}` } },
+  );
 
   if (!response.ok) {
     throw new ApiError(response.status, response.statusText);
@@ -333,8 +337,20 @@ export async function exportMarkdown(
 
   return {
     blob: await response.blob(),
-    filename: filenameFrom(response.headers.get("Content-Disposition")),
+    filename: filenameFrom(response.headers.get("Content-Disposition"), fallback),
   };
+}
+
+/** Download a document as Markdown. */
+export function exportMarkdown(id: string): Promise<{ blob: Blob; filename: string }> {
+  return downloadExport(id, "markdown", "document.md");
+}
+
+/** Download a document as a Word (.docx) file (#68): headings, styles, lists,
+ * tables, images, suggestions as tracked changes, footnotes, and
+ * headers/footers all carry over — see docx_export.py for what doesn't. */
+export function exportDocx(id: string): Promise<{ blob: Blob; filename: string }> {
+  return downloadExport(id, "docx", "document.docx");
 }
 
 /** Pull the filename out of a Content-Disposition header.
@@ -345,7 +361,7 @@ export async function exportMarkdown(
  * titled in Urdu or Chinese as "document.md", since nothing of those titles
  * survives the fallback.
  */
-function filenameFrom(header: string | null): string {
+function filenameFrom(header: string | null, fallback: string): string {
   const encoded = header?.match(/filename\*=UTF-8''([^;]+)/i);
   if (encoded?.[1]) {
     try {
@@ -355,7 +371,7 @@ function filenameFrom(header: string | null): string {
     }
   }
 
-  return header?.match(/filename="([^"]+)"/)?.[1] ?? "document.md";
+  return header?.match(/filename="([^"]+)"/)?.[1] ?? fallback;
 }
 
 /** Threads on a document, oldest first, each with its replies.

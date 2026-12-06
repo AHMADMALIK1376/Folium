@@ -115,6 +115,9 @@ Set up Supabase first — both other services need its credentials.
    GITHUB_REPO=<owner/name>
    GITHUB_BRANCH=main                                      # optional, default main
    GITHUB_BASE_PATH=<folder>                               # optional
+   ANTHROPIC_API_KEY=<key>                                 # AI features (see #93: set a spend limit first)
+   AI_ENABLED=true                                         # optional kill switch, default true
+   AI_DAILY_LIMIT=20                                       # optional, requests per user per day
    ```
 
    **On the GitHub token.** Publishing commits Markdown to a private repository through the GitHub

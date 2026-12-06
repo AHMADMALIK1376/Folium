@@ -5,8 +5,10 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiError } from "@/lib/api/errors";
 
 const exportMarkdown = vi.fn();
+const exportDocx = vi.fn();
 vi.mock("@/lib/api/documents", () => ({
   exportMarkdown: (...a: unknown[]) => exportMarkdown(...a),
+  exportDocx: (...a: unknown[]) => exportDocx(...a),
 }));
 
 const { ExportDialog } = await import("./ExportDialog");
@@ -25,6 +27,12 @@ beforeEach(() => {
     blob: new Blob(["# Hello"], { type: "text/markdown" }),
     filename: "quarterly-plan.md",
   });
+  exportDocx.mockResolvedValue({
+    blob: new Blob(["docx-bytes"], {
+      type: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    }),
+    filename: "quarterly-plan.docx",
+  });
 });
 
 async function open() {
@@ -34,14 +42,15 @@ async function open() {
 }
 
 describe("ExportDialog", () => {
-  it("offers both formats", async () => {
+  it("offers all three formats", async () => {
     const dialog = await open();
 
     expect(dialog).toHaveTextContent(/markdown/i);
+    expect(dialog).toHaveTextContent(/word/i);
     expect(dialog).toHaveTextContent(/pdf/i);
   });
 
-  it("downloads the file under the name the server chose", async () => {
+  it("downloads the markdown file under the name the server chose", async () => {
     const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
 
     await open();
@@ -51,6 +60,19 @@ describe("ExportDialog", () => {
     await waitFor(() => expect(click).toHaveBeenCalled());
     // Revoked rather than left dangling: an object URL pins its blob in memory
     // until it is released.
+    await waitFor(() => expect(revokeObjectURL).toHaveBeenCalled());
+
+    click.mockRestore();
+  });
+
+  it("downloads the docx file under the name the server chose", async () => {
+    const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
+
+    await open();
+    await userEvent.click(screen.getByRole("button", { name: /download as word/i }));
+
+    await waitFor(() => expect(exportDocx).toHaveBeenCalledWith("doc-1"));
+    await waitFor(() => expect(click).toHaveBeenCalled());
     await waitFor(() => expect(revokeObjectURL).toHaveBeenCalled());
 
     click.mockRestore();

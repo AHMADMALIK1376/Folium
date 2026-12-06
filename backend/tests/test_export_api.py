@@ -1,9 +1,14 @@
+import io
 import uuid
 
+import docx
 import pytest
 from httpx import AsyncClient
+from PIL import Image
 
 from app.api.v1.export import content_disposition, safe_filename
+from app.config import settings
+from app.services import storage
 from tests.conftest import auth_headers
 
 
@@ -89,6 +94,138 @@ async def test_a_stranger_gets_nothing(client: AsyncClient, alice_email, bob_ema
 
     response = await client.get(
         f"/api/v1/documents/{doc_id}/export?format=markdown", headers=auth_headers(bob_email)
+    )
+
+    assert response.status_code == 404
+
+
+@pytest.fixture
+def fake_storage(monkeypatch):
+    stored: dict[str, bytes] = {}
+
+    async def upload(path, data, content_type):
+        stored[path] = data
+
+    async def download(path):
+        return stored[path]
+
+    monkeypatch.setattr(settings, "supabase_url", "https://test.supabase.co")
+    monkeypatch.setattr(settings, "supabase_service_role_key", "service-key")
+    monkeypatch.setattr(storage, "upload", upload)
+    monkeypatch.setattr(storage, "download", download)
+
+    return stored
+
+
+async def test_a_document_exports_as_docx(client: AsyncClient, alice_email):
+    doc_id = await make_doc(client, alice_email)
+
+    response = await client.get(
+        f"/api/v1/documents/{doc_id}/export?format=docx", headers=auth_headers(alice_email)
+    )
+
+    assert response.status_code == 200
+    assert response.headers["content-type"].startswith(
+        "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+    )
+    assert "Quarterly-plan.docx" in response.headers["content-disposition"]
+    d = docx.Document(io.BytesIO(response.content))
+    assert d.paragraphs[0].text == "A heading"
+
+
+async def test_a_docx_export_embeds_an_attachment_image(
+    client: AsyncClient, alice_email, fake_storage
+):
+    doc_id = await make_doc(client, alice_email)
+    image = io.BytesIO()
+    Image.new("RGB", (6, 6), color=(1, 2, 3)).save(image, format="PNG")
+    upload = await client.post(
+        f"/api/v1/documents/{doc_id}/attachments",
+        files={"file": ("pic.png", image.getvalue(), "image/png")},
+        headers=auth_headers(alice_email),
+    )
+    attachment_id = upload.json()["id"]
+    content = {
+        "type": "doc",
+        "content": [
+            {
+                "type": "image",
+                "attrs": {
+                    "src": f"/api/v1/documents/{doc_id}/attachments/{attachment_id}/raw",
+                    "alt": None,
+                    "title": None,
+                },
+            }
+        ],
+    }
+    await client.patch(
+        f"/api/v1/documents/{doc_id}", json={"content": content}, headers=auth_headers(alice_email)
+    )
+
+    response = await client.get(
+        f"/api/v1/documents/{doc_id}/export?format=docx", headers=auth_headers(alice_email)
+    )
+
+    assert response.status_code == 200
+    d = docx.Document(io.BytesIO(response.content))
+    assert len(d.inline_shapes) == 1
+
+
+async def test_a_docx_export_with_an_unresolvable_image_still_succeeds(
+    client: AsyncClient, alice_email
+):
+    """No fake_storage: an attachment reference that can't be fetched (a
+    deployment with no Storage bucket configured, or a stale id) must not turn
+    the whole export into a 500 -- the image is simply left out, same as
+    import's own "can't store this image" path."""
+    doc_id = await make_doc(client, alice_email)
+    content = {
+        "type": "doc",
+        "content": [
+            {
+                "type": "image",
+                "attrs": {
+                    "src": f"/api/v1/documents/{doc_id}/attachments/{uuid.uuid4()}/raw",
+                    "alt": None,
+                    "title": None,
+                },
+            }
+        ],
+    }
+    await client.patch(
+        f"/api/v1/documents/{doc_id}", json={"content": content}, headers=auth_headers(alice_email)
+    )
+
+    response = await client.get(
+        f"/api/v1/documents/{doc_id}/export?format=docx", headers=auth_headers(alice_email)
+    )
+
+    assert response.status_code == 200
+    d = docx.Document(io.BytesIO(response.content))
+    assert len(d.inline_shapes) == 0
+
+
+async def test_a_viewer_may_export_docx(client: AsyncClient, alice_email, bob_email):
+    await ensure_user(client, bob_email)
+    doc_id = await make_doc(client, alice_email)
+    await client.post(
+        f"/api/v1/documents/{doc_id}/shares",
+        json={"email": bob_email, "permission": "view"},
+        headers=auth_headers(alice_email),
+    )
+
+    response = await client.get(
+        f"/api/v1/documents/{doc_id}/export?format=docx", headers=auth_headers(bob_email)
+    )
+
+    assert response.status_code == 200
+
+
+async def test_a_stranger_gets_nothing_for_docx(client: AsyncClient, alice_email, bob_email):
+    doc_id = await make_doc(client, alice_email)
+
+    response = await client.get(
+        f"/api/v1/documents/{doc_id}/export?format=docx", headers=auth_headers(bob_email)
     )
 
     assert response.status_code == 404

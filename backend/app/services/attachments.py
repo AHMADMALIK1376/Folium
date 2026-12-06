@@ -190,6 +190,19 @@ async def attachment_url(
     return url, storage.DOWNLOAD_URL_TTL_SECONDS
 
 
+async def attachment_bytes(db: AsyncSession, document_id: UUID, attachment_id: UUID) -> bytes:
+    """The file's own bytes, fetched straight from Storage.
+
+    Follows *view* through the caller: unlike `attachment_url`, which a route
+    hands to a browser that proves nothing beyond having the link, this is
+    only for .docx export (#68), which already resolved view permission on
+    the document before it ever reaches here, and needs the bytes themselves
+    to embed a picture in the file it is building.
+    """
+    attachment = await _load(db, document_id, attachment_id)
+    return await storage.download(attachment.storage_path)
+
+
 async def delete_attachment(
     db: AsyncSession, document_id: UUID, attachment_id: UUID, user_id: UUID
 ) -> None:

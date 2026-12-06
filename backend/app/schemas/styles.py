@@ -18,6 +18,33 @@ from pydantic import BaseModel, ConfigDict, Field, RootModel, field_validator, m
 
 MAX_STYLES = 50
 STYLE_ID = re.compile(r"^[a-z0-9][a-z0-9-]{0,39}$")
+
+# Mirrors frontend/src/lib/editor/styles.ts's DEFAULT_STYLES exactly -- the two
+# must change together. Needed on this side only since #68: .docx export has
+# to write every document's styles, including the ones nobody ever customized,
+# and `documents.styles` is None until someone does (see Styles' docstring).
+DEFAULT_STYLES: dict[str, dict[str, object]] = {
+    "normal": {"name": "Normal"},
+    "title": {
+        "name": "Title",
+        "based_on": "normal",
+        "font_size": 26,
+        "font_weight": 700,
+        "space_after": 6,
+        "line_height": 1.15,
+    },
+    "subtitle": {
+        "name": "Subtitle",
+        "based_on": "normal",
+        "font_size": 13,
+        "color": "#555050",
+        "space_after": 12,
+    },
+    "heading1": {"name": "Heading 1"},
+    "heading2": {"name": "Heading 2"},
+    "heading3": {"name": "Heading 3"},
+    "caption": {"name": "Caption", "based_on": "normal", "font_size": 9, "color": "#555050"},
+}
 # A CSS font-family list, plainly spelled: names, spaces, commas, quotes,
 # hyphens. Nothing that could close the declaration it is written into.
 FONT_FAMILY = re.compile(r"^[A-Za-z0-9 ,'\"-]{1,100}$")
@@ -60,6 +87,16 @@ class StyleDef(BaseModel):
     @model_serializer(mode="wrap")
     def _drop_unset(self, handler):  # type: ignore[no-untyped-def]
         return {k: v for k, v in handler(self).items() if v is not None}
+
+
+def merged_with_defaults(document_styles: dict[str, object] | None) -> dict[str, StyleDef]:
+    """The full set a document actually uses: the built-ins, overridden by
+    whatever it customized. `document_styles` is `documents.styles` as stored
+    -- `None` until someone changes a style, same as the frontend reads it."""
+    merged = {k: StyleDef.model_validate(v) for k, v in DEFAULT_STYLES.items()}
+    for key, value in (document_styles or {}).items():
+        merged[key] = StyleDef.model_validate(value)
+    return merged
 
 
 class Styles(RootModel[dict[str, StyleDef]]):

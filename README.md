@@ -323,7 +323,7 @@ correctness signal than either module's own tests alone.
 
 ## Export
 
-The other half of the import door: **Export** in the editor header offers two formats, and is
+The other half of the import door: **Export** in the editor header offers three formats, and is
 available to anyone who can open the document, viewers included — exporting is reading.
 
 **Markdown** downloads a `.md` file converted by the backend. The converter is the exact inverse of
@@ -338,7 +338,25 @@ Two details are deliberate:
 
 The filename comes from the title — spaces to hyphens, characters a filesystem would refuse removed.
 A title made only of symbols falls back to `document.md` rather than producing a file called `.md`,
-which browsers refuse to save.
+which browsers refuse to save (the `.docx` export below falls back to `document.docx` the same way).
+
+**`.docx`** (`app/utils/docx_export.py`, #68) is the reverse of `.docx` import above, built to match
+its scope rather than go further on the way out: a flat list stays flat, and a footnote that import
+turned into bracketed text (because there is no footnote node yet — #77) is recognised by that exact
+shape and turned back into a real `<w:footnoteReference>`. Suggestions — import's `suggestionInsert` /
+`suggestionDelete` / `suggestionFormat` marks, the document's only representation of "suggest" mode —
+become real Word tracked changes (`<w:ins>` / `<w:del>`, and `<w:rPrChange>` recording the formatting a
+change is suggested *away from*), so a reviewer opens the file with Track Changes already showing
+exactly what was proposed. A custom paragraph style someone actually defined is written out as a real
+Word style, built-in style IDs (`title`, `heading1`, …) map onto Word's own built-in styles, images are
+embedded at their native size (clamped to the page), and multi-section documents, headers/footers, and
+page-number fields all carry over. What's deliberately left out: numbered-list items are plain text
+rather than a live Word numbering definition, and `different_odd_even` (separate even-page headers) has
+no `python-docx` API to write to. `backend/tests/test_docx_export_roundtrip.py` runs every fixture in
+the `.docx` test set below through import and back out through export and compares
+`docx_fidelity.inventory()` before and after — 99% of tracked features survive the round trip; the one
+known shortfall (`section_breaks`) is import's, not export's: `docx_import.py` does not yet read a
+source file's own multiple sections (a pre-existing, out-of-scope gap, same as the one above it).
 
 **PDF** is your browser's print dialog, where every current OS offers *Save as PDF*. There is no PDF
 library on either side. The cost is that the browser chooses the filename and output varies slightly
@@ -1037,11 +1055,11 @@ Nothing in the set is or is derived from anyone's real document; the people, top
 are invented. `app/utils/docx_fidelity.py` inventories one file's features (headings by level, lists,
 tables, images, footnotes, headers/footers, page and section breaks, hyperlinks, bold/italic/underline)
 and reports, across the whole set, whether each tracked feature is exercised anywhere — the per-feature
-pass/fail M5.1 asks for. `.docx` import (M5.2) now exists and is cross-checked against this same
-module and corpus — see "The `.docx` fidelity report" under File import. `.docx` export does not yet
-exist, so a true round trip through both directions is still future work. To change the set, edit
-`generate.py` and re-run it — the `.docx` files and `BASELINE.md` are generated output, not meant to
-be hand-edited.
+pass/fail M5.1 asks for. `.docx` import (M5.2) and export (M5.3) both exist now and are each
+cross-checked against this same module and corpus — see "The `.docx` fidelity report" under File
+import for import's half, and the round-trip test described under Export for the full round trip
+through both directions. To change the set, edit `generate.py` and re-run it — the `.docx` files and
+`BASELINE.md` are generated output, not meant to be hand-edited.
 
 ### End-to-end tests
 

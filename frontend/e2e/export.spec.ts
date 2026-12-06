@@ -47,6 +47,49 @@ test("a document downloads as Markdown, with its formatting", async ({ page }) =
   expect(download.suggestedFilename()).toMatch(/\.md$/);
 });
 
+test("a document downloads as .docx, as a real Word package", async ({ page }) => {
+  // #68. Not a full python-docx fidelity check (this is the frontend suite,
+  // not the backend's) -- that lives in test_docx_export.py and the
+  // round-trip fixture test. This just proves the button is wired to the
+  // right endpoint and what comes back really is an OOXML package, not an
+  // error page or an empty file saved with the right extension.
+  test.slow();
+
+  await signUp(page, uniqueEmail("docx"));
+
+  await page.getByRole("button", { name: /new document/i }).click();
+  await page.getByRole("link", { name: /untitled document/i }).click();
+  await expect(page).toHaveURL(/\/documents\//);
+
+  const body = page.getByRole("textbox", { name: /document body/i });
+  await body.click();
+  await (await tool(page, "Heading 1")).click();
+  await page.keyboard.type("Quarterly notes");
+  await page.keyboard.press("Enter");
+  await page.getByRole("button", { name: /^paragraph style/i }).click();
+  await page.keyboard.type("A plain sentence.");
+
+  await expect(page.getByRole("status", { name: /save status/i })).toHaveText(/^saved$/i);
+
+  const [download] = await Promise.all([
+    page.waitForEvent("download"),
+    documentAction(page, "Export…").then(() =>
+      page.getByRole("button", { name: /download as word/i }).click(),
+    ),
+  ]);
+
+  expect(download.suggestedFilename()).toMatch(/\.docx$/);
+
+  const bytes = readFileSync(await download.path());
+  expect(bytes.subarray(0, 2).toString("latin1")).toBe("PK"); // every .docx is a zip
+  // The two OOXML package parts no .docx is ever missing, as plain bytes in
+  // the archive's local file headers -- a real check of the package's shape
+  // without pulling in a zip-reading dependency just for this one test.
+  const raw = bytes.toString("latin1");
+  expect(raw).toContain("[Content_Types].xml");
+  expect(raw).toContain("word/document.xml");
+});
+
 test("a viewer can export a document shared with them", async ({ browser }) => {
   test.slow();
 

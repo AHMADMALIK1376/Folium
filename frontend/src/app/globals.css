@@ -667,6 +667,13 @@
     display: none !important;
   }
 
+  /* Print preview's page range (#69, E12, printRangeDom.ts): a top-level
+     block outside the chosen span. Marked and unmarked around the call to
+     window.print() alone, so it never affects the screen. */
+  [data-print-page-hidden] {
+    display: none !important;
+  }
+
   /* Collaboration carets are absolutely positioned overlays. On screen they
      are other people; on paper they are stray marks in the margin. */
   /* Neither a find match nor a comment highlight is part of the document. On

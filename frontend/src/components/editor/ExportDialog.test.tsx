@@ -78,7 +78,7 @@ describe("ExportDialog", () => {
     click.mockRestore();
   });
 
-  it("closes the dialog before printing", async () => {
+  it("closes the dialog and prints directly when there is no preview to open", async () => {
     // The print stylesheet hides the application, but an open dialog is still
     // part of the page and would print over the document.
     await open();
@@ -86,6 +86,19 @@ describe("ExportDialog", () => {
 
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
     await waitFor(() => expect(print).toHaveBeenCalled(), { timeout: 2000 });
+  });
+
+  it("closes itself and opens Print preview instead of printing, when one is wired up", async () => {
+    const onPrintPreview = vi.fn();
+    render(<ExportDialog documentId="doc-1" onPrintPreview={onPrintPreview} />);
+    await userEvent.click(screen.getByRole("button", { name: /^export$/i }));
+    await screen.findByRole("dialog");
+
+    await userEvent.click(screen.getByRole("button", { name: /print or save as pdf/i }));
+
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(onPrintPreview).toHaveBeenCalledTimes(1);
+    expect(print).not.toHaveBeenCalled();
   });
 
   it("reports a failed download and stays open", async () => {

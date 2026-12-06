@@ -9,7 +9,7 @@ from app.core.exceptions import NotFoundError, ValidationError
 from app.models import Document, DocumentShare, User
 from app.schemas.document import DocumentCreate, DocumentUpdate
 from app.services import folders, versions
-from app.services.permissions import Permission, can_edit, can_suggest, can_view, resolve_permission
+from app.services.permissions import Permission, can_suggest, can_view, resolve_permission
 from app.services.suggestion_check import only_suggestions
 from app.utils.import_file import doc_to_plain_text
 

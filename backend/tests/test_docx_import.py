@@ -10,8 +10,6 @@ corpus, end to end.
 
 from __future__ import annotations
 
-from pathlib import Path
-
 import docx
 import pytest
 from docx.enum.style import WD_STYLE_TYPE
@@ -76,8 +74,10 @@ def _flush_footnotes(doc: docx.Document) -> None:
 
     body = [
         '<w:footnote w:type="separator" w:id="-1"><w:p><w:r><w:separator/></w:r></w:p></w:footnote>',
-        '<w:footnote w:type="continuationSeparator" w:id="0">'
-        "<w:p><w:r><w:continuationSeparator/></w:r></w:p></w:footnote>",
+        (
+            '<w:footnote w:type="continuationSeparator" w:id="0">'
+            "<w:p><w:r><w:continuationSeparator/></w:r></w:p></w:footnote>"
+        ),
     ]
     for note_id, text in notes:
         body.append(

@@ -150,6 +150,27 @@ export interface DocumentDetail extends DocumentSummary {
   page_setup: PageSetupWire | null;
   /** The paragraph styles; null until one is changed (the default set). */
   styles?: StylesWire | null;
+  /** Only ever present on the response to `.docx` import (#67), and only
+   *  when something actually couldn't be kept — absent, not an empty list,
+   *  the rest of the time. A document fetched normally never carries this;
+   *  it is not stored, so it cannot be fetched again later. */
+  import_report?: ImportReport | null;
+}
+
+/** What a `.docx` import couldn't keep, one row per kind of thing. */
+export interface ImportIssue {
+  /** A stable key ("footnotes", "custom_style", ...), not shown directly. */
+  feature: string;
+  /** The report row's heading ("Footnotes"). */
+  label: string;
+  count: number;
+  /** One sentence: what happened and why, already written for the reader. */
+  detail: string;
+}
+
+export interface ImportReport {
+  source_filename: string;
+  issues: ImportIssue[];
 }
 
 /** A document's paragraph styles, by id (lib/editor/styles.ts has the shape;

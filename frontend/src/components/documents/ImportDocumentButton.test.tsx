@@ -13,7 +13,12 @@ vi.mock("@/lib/api/documents", () => ({
   importDocument: (...a: unknown[]) => importDocument(...a),
 }));
 
-const { ImportDocumentButton, MAX_IMPORT_BYTES } = await import(
+const stashImportReport = vi.fn();
+vi.mock("@/lib/editor/importReport", () => ({
+  stashImportReport: (...a: unknown[]) => stashImportReport(...a),
+}));
+
+const { ImportDocumentButton, MAX_IMPORT_BYTES, MAX_DOCX_IMPORT_BYTES } = await import(
   "./ImportDocumentButton"
 );
 
@@ -120,6 +125,48 @@ describe("ImportDocumentButton", () => {
     await userEvent.upload(fileInput(), makeFile("notes.md"));
 
     expect(await screen.findByRole("alert")).toHaveTextContent(/utf-8/i);
+  });
+
+  it("accepts a .docx file", async () => {
+    importDocument.mockResolvedValue({ id: "doc-10" });
+
+    render(<ImportDocumentButton />);
+    await userEvent.upload(
+      fileInput(),
+      makeFile("report.docx", 10, "application/vnd.openxmlformats-officedocument.wordprocessingml.document"),
+    );
+
+    await waitFor(() => expect(importDocument).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(push).toHaveBeenCalledWith("/documents/doc-10"));
+  });
+
+  it("refuses an oversized .docx file before uploading it", async () => {
+    render(<ImportDocumentButton />);
+    await userEvent.upload(fileInput(), makeFile("big.docx", MAX_DOCX_IMPORT_BYTES + 1));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(/20 ?MB/i);
+    expect(importDocument).not.toHaveBeenCalled();
+  });
+
+  it("stashes the import report and still navigates when one comes back", async () => {
+    const report = { source_filename: "report", issues: [{ feature: "footnotes", label: "Footnotes", count: 1, detail: "x" }] };
+    importDocument.mockResolvedValue({ id: "doc-11", import_report: report });
+
+    render(<ImportDocumentButton />);
+    await userEvent.upload(fileInput(), makeFile("report.docx"));
+
+    await waitFor(() => expect(stashImportReport).toHaveBeenCalledWith("doc-11", report));
+    await waitFor(() => expect(push).toHaveBeenCalledWith("/documents/doc-11"));
+  });
+
+  it("does not stash anything when the import had nothing to report", async () => {
+    importDocument.mockResolvedValue({ id: "doc-12", import_report: null });
+
+    render(<ImportDocumentButton />);
+    await userEvent.upload(fileInput(), makeFile("clean.docx"));
+
+    await waitFor(() => expect(push).toHaveBeenCalledWith("/documents/doc-12"));
+    expect(stashImportReport).not.toHaveBeenCalled();
   });
 
   it("disables the input while uploading", async () => {

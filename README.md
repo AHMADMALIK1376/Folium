@@ -123,7 +123,8 @@ v1 was a single Next.js app with mocked auth and a local SQLite file. None of it
 - **Start from a template**: three built in (meeting notes, weekly update, project brief), plus any
   document of your own you mark as one.
 - Import a `.txt` or `.md` file as a new document.
-- Export a document as Markdown, or print it as a PDF — including documents shared with you.
+- Export a document as Markdown, or print it as a PDF, with a print preview and a page range (all,
+  current page, or a custom range) — including documents shared with you.
 - Attach files to a document — images, PDFs, and text — and download them again, when a storage
   bucket is configured. **Place an image inline** in the text, where it survives export and reload.
 - Share a document by email with **view, comment, suggest or edit** access (suggest: every change
@@ -365,6 +366,17 @@ GTK system libraries for a feature most people use rarely — and output that ma
 looking at, because it *is* what you are looking at. A print stylesheet does the real work: the app
 header, toolbar, status indicators, dialogs, and collaboration cursors all disappear, leaving the
 title and the document on a white page that breaks between blocks rather than through a heading.
+
+**Print preview** (`PrintPreviewDialog`, #69, the editor's `⋯` menu and Export's own "Print or save as
+PDF" both open it) shows the paged document before anything reaches the browser's own print dialog,
+with an **All / Current page / Custom range** choice. It forces Page view first and waits for a real
+layout pass — pagination only measures there, continuous view has no page breaks to show or print —
+so the page count on screen, the count a chosen range is checked against, and the page count the PDF
+comes out with are all the same number by construction, not by coincidence. A range outside the
+document is rejected before Print is offered, rather than producing a blank page. Restricting to a
+range marks the pages outside it with a ProseMirror decoration (`printRangeDom.ts`) that a print-only
+stylesheet rule turns into `display: none`, so nothing changes on screen and the mark is always cleared
+again, even if the dialog closes before `window.print()` returns.
 
 Exporting a specific version from history is not supported; history restores in place instead.
 

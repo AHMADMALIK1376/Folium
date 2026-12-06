@@ -12,7 +12,7 @@ from httpx import AsyncClient
 from pydantic import SecretStr
 
 from app.config import settings
-from app.services.ai import rewrite as rewrite_module
+from app.services.ai import pipeline as pipeline_module
 from tests.conftest import auth_headers
 
 
@@ -69,7 +69,7 @@ def ai_configured(monkeypatch):
     monkeypatch.setattr(settings, "anthropic_api_key", SecretStr("sk-ant-test"))
     monkeypatch.setattr(settings, "ai_enabled", True)
     monkeypatch.setattr(settings, "ai_daily_limit", 20)
-    monkeypatch.setattr(rewrite_module, "open_stream", _FakeOpenStream())
+    monkeypatch.setattr(pipeline_module, "open_stream", _FakeOpenStream())
 
 
 async def ensure_user(client: AsyncClient, email: str) -> None:

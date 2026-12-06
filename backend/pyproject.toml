@@ -22,12 +22,19 @@ dependencies = [
     # It calls out with `requests`, which is synchronous — every use from
     # FastAPI must go through a thread, or it blocks the event loop.
     "y-sweet-sdk>=0.9.1",
+    # Reads and (M5.2/M5.3) writes .docx. Used first by the fidelity checker
+    # (#66) to inventory the test set; the import/export services land in
+    # #67/#68.
+    "python-docx>=1.1",
 ]
 
 [project.optional-dependencies]
 dev = [
     "pytest>=8.3",
     "pytest-asyncio>=0.24",
+    # Only for generating the tiny placeholder images the docx test fixtures
+    # and fidelity tests use -- never a runtime dependency.
+    "Pillow>=10",
     "ruff>=0.7",
 ]
 

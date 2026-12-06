@@ -5,6 +5,7 @@ from typing import Any
 from pydantic import BaseModel, ConfigDict, Field, computed_field, field_validator, model_validator
 
 from app.config import settings
+from app.schemas.import_report import ImportReportOut
 from app.schemas.page_setup import PageSetup
 from app.schemas.styles import Styles
 from app.schemas.user import UserOut
@@ -163,6 +164,17 @@ class DocumentOut(DocumentSummary):
         a DocumentOut — five of them — cannot forget it.
         """
         return settings.attachments_enabled
+
+
+class DocumentImportOut(DocumentOut):
+    """What `.docx` import returns: a document, plus what came in differently
+    than it went out. `None`, not an empty list, when nothing did -- see
+    `ImportReportOut`. Every other import (`.md`, `.txt`) and every other
+    route that returns a `DocumentOut` leaves this out entirely rather than
+    sending it as `null`, so the editor's banner logic only has to exist on
+    the one response that can ever carry it."""
+
+    import_report: ImportReportOut | None = None
 
 
 class DocumentListItem(DocumentSummary):

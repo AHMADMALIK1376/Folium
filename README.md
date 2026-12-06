@@ -974,6 +974,19 @@ That reports what it would delete and changes nothing. Add `--yes` to actually d
 removes accounts on `example.com`, `example.org`, and `example.net` — domains RFC 2606 reserves so
 they can never belong to a real person — and their documents and shares go with them via cascade.
 
+### The .docx test set
+
+`backend/tests/fixtures/docx/` holds 30 synthetic `.docx` files — 8 theses, 8 proposals, 7 letters,
+7 forms — built by `generate.py`, which also writes the `BASELINE.md` report committed alongside them.
+Nothing in the set is or is derived from anyone's real document; the people, topics and numbers in it
+are invented. `app/utils/docx_fidelity.py` inventories one file's features (headings by level, lists,
+tables, images, footnotes, headers/footers, page and section breaks, hyperlinks, bold/italic/underline)
+and reports, across the whole set, whether each tracked feature is exercised anywhere — the per-feature
+pass/fail M5.1 asks for. There is no `.docx` import yet for this to check fidelity *against*; it exists
+so that once import and export land, the same inventory can be run on a round trip through them and
+compared against this baseline. To change the set, edit `generate.py` and re-run it — the `.docx` files
+and `BASELINE.md` are generated output, not meant to be hand-edited.
+
 ### End-to-end tests
 
 Playwright drives a real browser through sign-up, sign-in, the route guard, and sign-out; creating a

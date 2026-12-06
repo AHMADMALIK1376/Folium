@@ -82,6 +82,27 @@ class Settings(BaseSettings):
     # Optional folder inside the repo that every published path sits under.
     github_base_path: str = ""
 
+    # AI (M6, #70). SecretStr for the same reason as github_token: never shown
+    # by printing the settings object or a traceback that includes it, and
+    # nothing here is served to the browser -- the frontend reaches AI only
+    # through the Folium API's own SSE endpoints.
+    #
+    # Blank means AI is simply off -- GET /features omits it and the editor
+    # hides every AI entry point -- exactly like attachments, collaboration
+    # and GitHub publishing above. CI holds no Anthropic credentials and must
+    # still run the whole suite.
+    anthropic_api_key: SecretStr = SecretStr("")
+    # The kill switch: independent of the key above on purpose. Pulling a key
+    # out of the deployment's secrets to stop a cost spike is slow and touches
+    # something sensitive; flipping one boolean is neither. Defaults on, so a
+    # deployment that only sets the key gets AI without a second step -- this
+    # is the switch an operator reaches for to turn AI off in an emergency,
+    # not one anyone has to turn on.
+    ai_enabled: bool = True
+    # Requests a single user may make in a day (services/ai/limiter.py).
+    ai_daily_limit: int = 20
+    ai_model: str = "claude-sonnet-5"
+
     @field_validator("database_url")
     @classmethod
     def _async_driver(cls, v: str) -> str:
@@ -142,6 +163,10 @@ class Settings(BaseSettings):
     def attachments_enabled(self) -> bool:
         """Attachments need both a project to talk to and a key to talk with."""
         return bool(self.supabase_service_role_key.strip() and self.supabase_url.strip())
+
+    @property
+    def ai_available(self) -> bool:
+        return bool(self.anthropic_api_key.get_secret_value().strip()) and self.ai_enabled
 
     @property
     def storage_url(self) -> str:

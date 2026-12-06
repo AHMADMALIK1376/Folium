@@ -9,7 +9,13 @@ def _no_github_settings_from_the_shell(monkeypatch):
     # particular is exported by the gh CLI and many dev setups, so without this
     # a test that expects publishing to be off passes or fails depending on the
     # machine rather than the code.
-    for name in ("GITHUB_TOKEN", "GITHUB_REPO", "GITHUB_BRANCH", "GITHUB_BASE_PATH"):
+    for name in (
+        "GITHUB_TOKEN",
+        "GITHUB_REPO",
+        "GITHUB_BRANCH",
+        "GITHUB_BASE_PATH",
+        "ANTHROPIC_API_KEY",
+    ):
         monkeypatch.delenv(name, raising=False)
 
 
@@ -112,6 +118,37 @@ def test_whitespace_is_not_a_service_role_key():
         _env_file=None, supabase_url="https://abc.supabase.co", supabase_service_role_key="   "
     )
     assert s.attachments_enabled is False
+
+
+def test_ai_is_off_without_a_key():
+    """Blank means off, exactly as the other optional services (#70): CI holds
+    no Anthropic credentials either, and must still run the whole suite."""
+    s = Settings(_env_file=None)
+    assert s.ai_available is False
+
+
+def test_ai_is_on_once_a_key_is_present():
+    s = Settings(_env_file=None, anthropic_api_key="sk-ant-test")
+    assert s.ai_available is True
+
+
+def test_whitespace_is_not_an_api_key():
+    s = Settings(_env_file=None, anthropic_api_key="   ")
+    assert s.ai_available is False
+
+
+def test_the_kill_switch_overrides_a_configured_key():
+    """A key alone is not enough: AI_ENABLED is the deliberate, independent
+    toggle ops can flip off in an emergency without touching the secret."""
+    s = Settings(_env_file=None, anthropic_api_key="sk-ant-test", ai_enabled=False)
+    assert s.ai_available is False
+
+
+def test_ai_defaults():
+    s = Settings(_env_file=None, anthropic_api_key="sk-ant-test")
+    assert s.ai_enabled is True
+    assert s.ai_daily_limit == 20
+    assert s.ai_model
 
 
 def test_github_publishing_is_off_by_default():

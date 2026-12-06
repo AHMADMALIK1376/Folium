@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import { baseExtensions } from "./extensions";
 import { Pagination, paginationKey, type PageBreak } from "./pagination";
-import { hidePagesOutsideRange, PRINT_HIDDEN_ATTR, unhidePages } from "./printRangeDom";
+import { hidePagesOutsideRange, PRINT_HIDDEN_ATTR, PrintRange, unhidePages } from "./printRangeDom";
 
 let editor: Editor | null = null;
 
@@ -32,7 +32,7 @@ function breakAt(pos: number, page: number): PageBreak {
 function makePaginated() {
   editor = new Editor({
     element: document.createElement("div"),
-    extensions: [...baseExtensions({ withHistory: true }), Pagination.configure({ enabled: true })],
+    extensions: [...baseExtensions({ withHistory: true }), Pagination.configure({ enabled: true }), PrintRange],
     content: { type: "doc", content: [p("A"), p("B"), p("C"), p("D")] },
   });
   const offsets: number[] = [];
@@ -42,54 +42,57 @@ function makePaginated() {
   return { editor, offsets };
 }
 
+/** The attribute a node decoration puts on an element is only visible once
+ *  the view has rendered the decoration — nodeDOM reads the live DOM, which
+ *  reflects decorations the same way it reflects the document. */
 const domAt = (e: Editor, offset: number) => e.view.nodeDOM(offset) as HTMLElement;
 
 describe("hidePagesOutsideRange", () => {
   it("hides only the paragraphs outside the chosen page span", () => {
     const { editor: e, offsets } = makePaginated();
 
-    const marked = hidePagesOutsideRange(e, { from: 1, to: 1 });
+    hidePagesOutsideRange(e, { from: 1, to: 1 });
 
     expect(domAt(e, offsets[0])).not.toHaveAttribute(PRINT_HIDDEN_ATTR); // A, page 1: kept
     expect(domAt(e, offsets[1])).not.toHaveAttribute(PRINT_HIDDEN_ATTR); // B, page 1: kept
     expect(domAt(e, offsets[2])).toHaveAttribute(PRINT_HIDDEN_ATTR); // C, page 2: hidden
     expect(domAt(e, offsets[3])).toHaveAttribute(PRINT_HIDDEN_ATTR); // D, page 2: hidden
-    expect(marked).toHaveLength(2);
   });
 
   it("hides nothing when the span covers the whole document", () => {
     const { editor: e, offsets } = makePaginated();
 
-    const marked = hidePagesOutsideRange(e, { from: 1, to: 2 });
+    hidePagesOutsideRange(e, { from: 1, to: 2 });
 
     for (const offset of offsets) expect(domAt(e, offset)).not.toHaveAttribute(PRINT_HIDDEN_ATTR);
-    expect(marked).toHaveLength(0);
   });
 
-  it("does not mark a block twice if called again before unhiding", () => {
-    const { editor: e } = makePaginated();
+  it("survives an unrelated transaction: decorations are derived, not mapped stale", () => {
+    const { editor: e, offsets } = makePaginated();
 
-    hidePagesOutsideRange(e, { from: 2, to: 2 });
-    const second = hidePagesOutsideRange(e, { from: 2, to: 2 });
+    hidePagesOutsideRange(e, { from: 1, to: 1 });
+    // Any transaction at all — typing elsewhere, a collaborator's edit, the
+    // selection moving — must not undo or go stale on the chosen span.
+    e.commands.setTextSelection(1);
 
-    expect(second).toHaveLength(0);
+    expect(domAt(e, offsets[2])).toHaveAttribute(PRINT_HIDDEN_ATTR);
+    expect(domAt(e, offsets[3])).toHaveAttribute(PRINT_HIDDEN_ATTR);
   });
 });
 
 describe("unhidePages", () => {
-  it("removes the attribute hidePagesOutsideRange set", () => {
+  it("clears every print-hidden decoration", () => {
     const { editor: e, offsets } = makePaginated();
 
-    const marked = hidePagesOutsideRange(e, { from: 2, to: 2 });
-    unhidePages(marked);
+    hidePagesOutsideRange(e, { from: 2, to: 2 });
+    unhidePages(e);
 
     for (const offset of offsets) expect(domAt(e, offset)).not.toHaveAttribute(PRINT_HIDDEN_ATTR);
   });
 
-  it("tolerates an element already detached from the document", () => {
-    const el = document.createElement("p");
-    el.setAttribute(PRINT_HIDDEN_ATTR, "true");
-    expect(() => unhidePages([el])).not.toThrow();
-    expect(el).not.toHaveAttribute(PRINT_HIDDEN_ATTR);
+  it("tolerates an editor that has already been destroyed", () => {
+    const { editor: e } = makePaginated();
+    e.destroy();
+    expect(() => unhidePages(e)).not.toThrow();
   });
 });

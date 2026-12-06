@@ -27,6 +27,7 @@ export function ExportDialog({
   open: openProp,
   onOpenChange,
   trigger,
+  onPrintPreview,
 }: {
   documentId: string;
   /** The document as it stands, for warning about formatting Markdown drops. */
@@ -35,6 +36,10 @@ export function ExportDialog({
   onOpenChange?: (open: boolean) => void;
   /** Replaces the default button; null for none (opened from a menu). */
   trigger?: React.ReactElement | null;
+  /** Opens Print preview (#69, E12) instead of printing directly, so the PDF
+   *  always comes from Page view. Omitted, this falls back to printing
+   *  whatever is on screen, for a caller with no preview to open. */
+  onPrintPreview?: () => void;
 }) {
   const [ownOpen, setOwnOpen] = useState(false);
   // Controlled when opened from a menu (the editor's More menu), else its own.
@@ -88,12 +93,16 @@ export function ExportDialog({
   };
 
   const printToPdf = () => {
-    // Closed first, deliberately: the print stylesheet hides the application,
-    // but an open dialog is still part of the page and would print over the
-    // document.
     setOpen(false);
-    // After the close has painted, or the dialog is still in the DOM when the
-    // print dialog captures the page.
+    if (onPrintPreview) {
+      // Print preview (#69, E12) forces Page view and lets the person choose
+      // a page range before anything prints; it closes the dialog itself.
+      onPrintPreview();
+      return;
+    }
+    // No preview to open: fall back to printing directly. Closed first,
+    // deliberately: the print stylesheet hides the application, but an open
+    // dialog is still part of the page and would print over the document.
     window.setTimeout(() => window.print(), 100);
   };
 

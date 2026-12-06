@@ -25,6 +25,7 @@ import { DocumentStats } from "@/components/editor/DocumentStats";
 import { ConnectionStatus } from "@/components/editor/ConnectionStatus";
 import { EditorToolbar } from "@/components/editor/EditorToolbar";
 import { ExportDialog } from "@/components/editor/ExportDialog";
+import { PrintPreviewDialog } from "@/components/editor/PrintPreviewDialog";
 import { AttachmentsOffNote, CollaborationOffNote } from "@/components/editor/FeatureNotes";
 import { PublishDialog } from "@/components/editor/PublishDialog";
 import { ImportFidelityBanner } from "@/components/editor/ImportFidelityBanner";
@@ -115,6 +116,7 @@ import { suggestionsIn } from "@/lib/editor/review";
 import { loadPreferences, preferences, updatePreferences } from "@/lib/preferences";
 import { NumberingChip } from "@/components/editor/NumberingChip";
 import { Pagination, pagesOf, type PageGeometry } from "@/lib/editor/pagination";
+import { PrintRange } from "@/lib/editor/printRangeDom";
 import { useAutosave } from "@/lib/hooks/useAutosave";
 
 /** The sheet the pagination measures against, in CSS pixels. */
@@ -182,6 +184,7 @@ function DocumentEditorSurface({
   }, [document.id]);
   // Dialogs opened from the More menu, which cannot be their own triggers.
   const [exporting, setExporting] = useState(false);
+  const [printPreviewOpen, setPrintPreviewOpen] = useState(false);
   const [showingShortcuts, setShowingShortcuts] = useState(false);
   const template = useTemplateToggle(document.id, document.is_template);
   // The right-hand panel: one at a time, remembered per browser.
@@ -318,6 +321,10 @@ function DocumentEditorSurface({
       // pages are drawn over the document and never stored in it. Starts with
       // the sheet as loaded; changes reach it through setPagination below.
       Pagination.configure({ ...geometryOf(pageSetup), enabled: view === "page", headerFooter }),
+      // Print preview's page range (#69, E12): decorations only, like the
+      // two above, toggled by PrintPreviewDialog around a single
+      // window.print() call and never otherwise on.
+      PrintRange,
       // The page setup as part of the editing state: changes undo with Ctrl+Z.
       PageSetupState.configure({ initial: pageSetup }),
       // The styles, likewise: changing one is an editing step.
@@ -931,6 +938,9 @@ function DocumentEditorSurface({
             <MenuContent align="end">
               {/* Offered whatever the permission: exporting is reading. */}
               <MenuItem onSelect={() => setExporting(true)}>Export…</MenuItem>
+              {/* Its own item (Screen Flow plan §6), not nested in Export:
+                  Export's own PDF button opens this same dialog. */}
+              <MenuItem onSelect={() => setPrintPreviewOpen(true)}>Print preview…</MenuItem>
               {/* Ctrl+F is the shortcut people already have, but it is the
                   browser's being taken over — so it is also offered here. */}
               <MenuItem shortcut="Ctrl+F" onSelect={() => setFinding(true)}>
@@ -971,6 +981,16 @@ function DocumentEditorSurface({
             open={exporting}
             onOpenChange={setExporting}
             trigger={null}
+            onPrintPreview={() => setPrintPreviewOpen(true)}
+          />
+          <PrintPreviewDialog
+            editor={editor}
+            open={printPreviewOpen}
+            onOpenChange={setPrintPreviewOpen}
+            view={view}
+            onRequirePageView={() => changeView("page")}
+            documentTitle={title}
+            headerFooter={headerFooter}
           />
           <ShortcutsDialog open={showingShortcuts} onOpenChange={setShowingShortcuts} trigger={null} />
           <StyleDialog

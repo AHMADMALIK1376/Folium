@@ -20,14 +20,13 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Union
 
 from docx import Document
 from docx.opc.constants import RELATIONSHIP_TYPE as RT
 from docx.oxml.ns import qn
 from docx.table import Table
 
-PathLike = Union[str, Path]
+PathLike = str | Path
 
 # Every key this module reports, in the order a report should list them. A
 # document with none of these is a valid (if boring) fixture; the coverage

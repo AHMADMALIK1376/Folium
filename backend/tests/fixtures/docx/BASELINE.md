@@ -3,10 +3,10 @@
 
 30 documents: 8 theses, 8 proposals, 7 letters, 7 forms.
 
-There is no .docx import yet (#67) for this to check fidelity *against* --
-this is the baseline inventory of what the set itself contains, so that once
-import and export exist, the same `inventory()` can be run on the output of
-round-tripping each file through them and compared to this report.
+`.docx` import (#67) now exists and is cross-checked against this same
+inventory over this same set (see `test_docx_import_fixture_set.py`).
+`.docx` export (#68) does not yet, so a full round trip isn't possible yet --
+this remains the baseline inventory of what the set itself contains.
 
 ## Per-feature coverage
 

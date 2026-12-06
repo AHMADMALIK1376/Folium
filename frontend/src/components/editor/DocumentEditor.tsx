@@ -27,6 +27,7 @@ import { EditorToolbar } from "@/components/editor/EditorToolbar";
 import { ExportDialog } from "@/components/editor/ExportDialog";
 import { AttachmentsOffNote, CollaborationOffNote } from "@/components/editor/FeatureNotes";
 import { PublishDialog } from "@/components/editor/PublishDialog";
+import { ImportFidelityBanner } from "@/components/editor/ImportFidelityBanner";
 import { PublishedNote } from "@/components/editor/PublishedNote";
 import { FindReplaceBar } from "@/components/editor/FindReplaceBar";
 import { SidePanel, usePanel, type PanelId } from "@/components/editor/SidePanel";
@@ -93,7 +94,8 @@ import { SlashMenu } from "@/components/editor/SlashMenu";
 import { useTemplateToggle } from "@/components/editor/TemplateToggle";
 import { TableControls } from "@/components/editor/TableControls";
 import { updateDocument, type DocumentPatch } from "@/lib/api/documents";
-import type { DocumentDetail, StylesWire, TipTapDoc } from "@/lib/api/types";
+import type { DocumentDetail, ImportReport, StylesWire, TipTapDoc } from "@/lib/api/types";
+import { takeImportReport } from "@/lib/editor/importReport";
 // Aliased: TipTap's Collaboration extension already owns that name here.
 import type { Collaboration as CollaborationState } from "@/lib/collab/useCollaboration";
 import { cursorColor } from "@/lib/collab/color";
@@ -170,6 +172,14 @@ function DocumentEditorSurface({
   const [finding, setFinding] = useState(false);
   // Bumped after a publish so the last-published line re-reads itself.
   const [publishedTick, setPublishedTick] = useState(0);
+  // Set once, from sessionStorage, if this page load is the one landing
+  // straight after a `.docx` import that couldn't keep everything — see
+  // importReport.ts. null forever after either the import had nothing to
+  // report or the banner has been dismissed.
+  const [importReport, setImportReport] = useState<ImportReport | null>(null);
+  useEffect(() => {
+    setImportReport(takeImportReport(document.id));
+  }, [document.id]);
   // Dialogs opened from the More menu, which cannot be their own triggers.
   const [exporting, setExporting] = useState(false);
   const [showingShortcuts, setShowingShortcuts] = useState(false);
@@ -1055,6 +1065,9 @@ function DocumentEditorSurface({
 
         <main className="min-w-0 flex-1 print:block">
           <div data-print-hide className="grid gap-2 px-6 pt-3 empty:hidden">
+            {importReport && (
+              <ImportFidelityBanner report={importReport} onDismiss={() => setImportReport(null)} />
+            )}
             <PublishedNote documentId={document.id} refreshKey={publishedTick} />
             <CollaborationOffNote editable={editable} />
             {!editable && (

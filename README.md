@@ -216,12 +216,14 @@ rm -rf data/
 
 ## File import
 
-Supported types: **`.txt` and `.md`/`.markdown` only**, max 2MB — checked in the browser for a fast
-rejection and enforced by the backend, which does the conversion.
+Supported types: **`.txt`, `.md`/`.markdown`, and `.docx`** — checked in the browser for a fast
+rejection and enforced by the backend, which does the conversion. The text formats are capped at
+2MB; `.docx` at 20MB, since a real Word file is a zip archive that can carry embedded images.
 
 - `.txt` files split into paragraphs on blank lines.
 - `.md` files pass through a small dependency-free converter. It is **not** a full CommonMark parser,
   and it handles exactly what the editor can produce — see the table below.
+- `.docx` files are read directly as OOXML and mapped onto the editor's schema — see below.
 
 ### What the converters carry
 
@@ -270,6 +272,54 @@ links the author never asked for.
 > it: it started from Markdown, so it only ever exercised what the *importer* could produce, and
 > underline, blockquote and code blocks were invisible to it by construction. The tests now run the
 > other direction too — document to Markdown and back.
+
+### `.docx` import
+
+The issue that asked for this named `mammoth → HTML → TipTap` as the pipeline. Folium reads the
+OOXML directly with `python-docx` instead, and skips mammoth and the HTML stage entirely: mammoth's
+job is converting `.docx` to HTML, and its conversion drops footnotes, headers and footers before
+Folium would ever see them — exactly the things this feature exists to carry over. Reading the XML
+directly is the only way to reach them at all.
+
+What's mapped (`app/utils/docx_import.py`):
+
+| `.docx` | Folium |
+|---|---|
+| Heading styles | `heading1`–`heading3` (a `Heading 4+` style is clamped to `heading3` and reported) |
+| Bold, italic, underline | Same marks |
+| `Title`, `Subtitle` | Mapped via `styleId`, same as the editor's own style picker |
+| Bullet and numbered lists | Flat lists only — **not nested**, matching the Markdown importer's existing scope cut and the editor's own `editor-schema.json` |
+| `Quote`, `Intense Quote` | Blockquote |
+| Any other custom paragraph style | Falls back to `Normal`, and the fidelity report says so by name |
+| Tables | Including header-row detection (`w:tblHeader`) and empty cells |
+| Hyperlinks | Carried, through the same `http`/`https`/`mailto` allow-list as Markdown import |
+| Images | Extracted and re-uploaded as attachments; the document is created first so each image has somewhere to attach to, then its placeholder `src` is patched to the real `/attachments/{id}/raw` route. Capped at 20 images per file |
+| Page breaks | Carried |
+| Headers and footers | Mapped onto `page_setup.header_footer` — the same model the editor's own header/footer UI reads and writes |
+| Footnotes | **Not a real node** — none exists yet in `editor-schema.json` (tracked separately: #77). Each reference becomes inline bracketed text at the point it appears, e.g. `" [1: Smith, 2019.]"`, so the note's text is never lost, only reshaped |
+| Content-control form fields (`w:sdt`) | Flattened to their plain text |
+| Calculated fields (`PAGE`, `NUMPAGES`, …) | Word caches the last-computed value inside the field itself, which survives as ordinary run text — so no field-evaluation code was needed, just a one-time report that a field was present |
+
+**Import never fails silently.** Everything the table above calls a fallback, a flattening, or "not a
+real node" is also a line in the fidelity report returned alongside the document — one row per *kind*
+of thing affected (not one per occurrence), each with a plain-language reason. The editor shows it as
+a dismissible banner with a "See what changed" dialog right after import; the report exists only on
+that one response and is handed to the editor page via a one-time `sessionStorage` entry
+(`frontend/src/lib/editor/importReport.ts`), since the two are reached by separate page loads and
+the report is never persisted. No report at all — not an empty one — means nothing had to be
+reshaped.
+
+An image that can't be stored (no Supabase bucket configured, the 20MB/20-image/content-type limits)
+is dropped and reported rather than failing the whole import, the same "degrade, don't fail" choice
+made everywhere else attachments are optional.
+
+### The `.docx` fidelity report
+
+`backend/app/utils/docx_fidelity.py` (built for #66, before import existed) inventories a `.docx`
+file's features independently of the importer above. `backend/tests/test_docx_import_fixture_set.py`
+runs both modules over the same 30-document corpus and asserts their footnote and image counts agree
+exactly — two separately-written readers of the same files landing on the same numbers is a stronger
+correctness signal than either module's own tests alone.
 
 ## Export
 
@@ -915,7 +965,12 @@ DEPLOY.md               deployment guide
 - **Find is literal and within one document.** No regex, and no find-across-documents — that is
   search, and it lives on the dashboard.
 - **No footnotes.** Bookmarks and cross-references exist (see [Insert](#insert)); a footnote needs
-  numbering and placement at the foot of a page, and Folium has no pages to place it on.
+  numbering and placement at the foot of a page, and Folium has no pages to place it on. A `.docx`
+  file's footnotes still come through on import — as inline bracketed text, not a real footnote node
+  (see `.docx` import) — rather than being dropped.
+- **`.docx` import has no matching export.** Lists stay flat (no nesting) on the way in, same as
+  Markdown. An unrecognized custom paragraph style falls back to `Normal` rather than being invented
+  on the fly. Both are named in the per-import fidelity report, not silent.
 - **Templates have no variables or placeholders.** Something that gets filled in on use is a form
   wearing a template's clothes, and a different feature.
 - **A folder cannot be duplicated**, and a duplicate carries no comments.
@@ -982,10 +1037,11 @@ Nothing in the set is or is derived from anyone's real document; the people, top
 are invented. `app/utils/docx_fidelity.py` inventories one file's features (headings by level, lists,
 tables, images, footnotes, headers/footers, page and section breaks, hyperlinks, bold/italic/underline)
 and reports, across the whole set, whether each tracked feature is exercised anywhere — the per-feature
-pass/fail M5.1 asks for. There is no `.docx` import yet for this to check fidelity *against*; it exists
-so that once import and export land, the same inventory can be run on a round trip through them and
-compared against this baseline. To change the set, edit `generate.py` and re-run it — the `.docx` files
-and `BASELINE.md` are generated output, not meant to be hand-edited.
+pass/fail M5.1 asks for. `.docx` import (M5.2) now exists and is cross-checked against this same
+module and corpus — see "The `.docx` fidelity report" under File import. `.docx` export does not yet
+exist, so a true round trip through both directions is still future work. To change the set, edit
+`generate.py` and re-run it — the `.docx` files and `BASELINE.md` are generated output, not meant to
+be hand-edited.
 
 ### End-to-end tests
 

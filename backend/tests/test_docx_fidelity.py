@@ -14,6 +14,7 @@ import docx
 import pytest
 from docx.enum.style import WD_STYLE_TYPE
 from docx.opc.constants import RELATIONSHIP_TYPE as RT
+from docx.opc.exceptions import PackageNotFoundError
 from docx.oxml.ns import qn
 from lxml import etree
 
@@ -68,9 +69,9 @@ def _add_footnote(doc: docx.Document, paragraph, note_id: int, text: str) -> Non
 
 
 def _flush_footnotes(doc: docx.Document) -> None:
-    from docx.opc.part import Part
-    from docx.opc.packuri import PackURI
     from docx.opc.constants import CONTENT_TYPE as CT
+    from docx.opc.packuri import PackURI
+    from docx.opc.part import Part
 
     notes = getattr(doc, "_test_footnotes", None)
     if not notes:
@@ -78,8 +79,10 @@ def _flush_footnotes(doc: docx.Document) -> None:
 
     body = [
         '<w:footnote w:type="separator" w:id="-1"><w:p><w:r><w:separator/></w:r></w:p></w:footnote>',
-        '<w:footnote w:type="continuationSeparator" w:id="0">'
-        "<w:p><w:r><w:continuationSeparator/></w:r></w:p></w:footnote>",
+        (
+            '<w:footnote w:type="continuationSeparator" w:id="0">'
+            "<w:p><w:r><w:continuationSeparator/></w:r></w:p></w:footnote>"
+        ),
     ]
     for note_id, text in notes:
         body.append(
@@ -280,5 +283,5 @@ def test_inventory_rejects_a_path_that_is_not_a_docx_file(tmp_path):
     bad = tmp_path / "not_a_docx.docx"
     bad.write_text("this is not a zip file")
 
-    with pytest.raises(Exception):
+    with pytest.raises(PackageNotFoundError):
         inventory(bad)

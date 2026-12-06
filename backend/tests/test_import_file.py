@@ -127,7 +127,7 @@ def test_an_ordered_list_from_one_carries_no_start():
 def test_plain_text_reads_suggestions_as_accepted():
     from app.utils.import_file import doc_to_plain_text
 
-    mark = lambda kind: [{"type": kind, "attrs": {"id": "s1"}}]  # noqa: E731
+    mark = lambda kind: [{"type": kind, "attrs": {"id": "s1"}}]
     doc = {
         "type": "doc",
         "content": [

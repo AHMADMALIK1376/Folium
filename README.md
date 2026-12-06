@@ -497,35 +497,53 @@ the package's own wrapper exits immediately in some shells while reporting succe
 
 ## AI
 
-The backend service (#70, M6.1) every AI feature calls through — no feature has its own screen yet
-(that starts with #72's AI menu), so this lands first as plumbing: settings, a kill switch, a daily
-limit, and one working endpoint to prove the rest against.
+The backend service every AI feature calls through — no feature has its own screen yet (that starts
+with #72's apply flow and #73's Ask Folium panel), so this lands first as plumbing: settings, a kill
+switch, a daily limit, a context selector, and two working endpoints to prove the rest against.
 
 Optional and off unless `ANTHROPIC_API_KEY` is set on the backend — the browser never holds a key or
-calls Claude directly, only `POST /documents/{id}/ai/rewrite`, over Server-Sent Events, exactly as the
-Frontend Specification's own streaming contract describes. `AI_ENABLED` is a second, independent
-switch, on by default: pulling a key out of a deployment's secrets to stop a cost spike is slow and
-touches something sensitive, flipping one boolean is neither — this is the one an operator reaches for
-in an emergency, not one anyone has to turn on. `GET /features` reports the combination as a single
-`ai` boolean, the same shape as `attachments` and `collaboration` above, so the frontend hides every AI
-entry point without needing to know why.
+calls Claude directly, only `POST /documents/{id}/ai/rewrite` and `POST /documents/{id}/ai/ask`, both
+over Server-Sent Events, exactly as the Frontend Specification's own streaming contract describes.
+`AI_ENABLED` is a second, independent switch, on by default: pulling a key out of a deployment's
+secrets to stop a cost spike is slow and touches something sensitive, flipping one boolean is neither —
+this is the one an operator reaches for in an emergency, not one anyone has to turn on. `GET /features`
+reports the combination as a single `ai` boolean, the same shape as `attachments` and `collaboration`
+above, so the frontend hides every AI entry point without needing to know why.
 
 **`AI_DAILY_LIMIT`** (default 20) caps requests per user per day, counted from `ai_requests` — a log
 with, deliberately, no column that could hold content: a feature name, the instruction's *category*
-(`shorter`, `fix_grammar`, …, never a custom instruction's own wording), token counts, and an outcome.
-A row is written the moment a request clears the limit check, before the call to Claude, not after —
-two requests racing under a near-exhausted limit must not both see room. Reaching the limit, and the
-kill switch being off, are both reported as an `error` event *inside* the stream (`limit_reached` with
-a `resets_at`, or `ai_disabled`) rather than a different HTTP status: the endpoint always answers 200
-and opens a stream, same as a real call, so a client has exactly one shape to parse regardless of why a
-request didn't go through. `GET /features` is how the UI avoids ever being in that position in the
-first place.
+(`shorter`, `fix_grammar`, …, never a custom instruction's own wording, and never a question's own
+wording for ask), token counts, and an outcome. A row is written the moment a request clears the limit
+check, before the call to Claude, not after — two requests racing under a near-exhausted limit must not
+both see room. Reaching the limit, and the kill switch being off, are both reported as an `error` event
+*inside* the stream (`limit_reached` with a `resets_at`, or `ai_disabled`) rather than a different HTTP
+status: the endpoint always answers 200 and opens a stream, same as a real call, so a client has
+exactly one shape to parse regardless of why a request didn't go through. `GET /features` is how the UI
+avoids ever being in that position in the first place.
 
-**What this first cut does not do**: the passage sent to Claude is the whole document's plain text, not
-the precise range the caller selected — reading exactly that range out of the stored document is #71's
-job ("Context selector and prompt presets"), and the five instruction presets `rewrite.py` builds a
-system prompt from are a provisional stand-in for the same issue's real prompt presets. Both are
-documented in `services/ai/rewrite.py` rather than silently shipped.
+**What reaches Claude, and from where (#71, M6.2):**
+
+- **Rewrite** reads exactly the caller's selection out of the *stored* document, by ProseMirror
+  position — never a string the client supplies — plus the one or two blocks immediately around it for
+  continuity and the document's heading outline for orientation. `services/ai/context.py` walks the
+  document's own position scheme (a text node's size is its text length; any other node costs 2 for an
+  open/close token pair plus its children) to find exactly which blocks a selection and its
+  neighbours cover. An oversized selection is rejected (`too_long`), never silently trimmed — cutting a
+  passage someone explicitly chose would rewrite only part of it without telling them.
+- **Ask and Summarise** share one endpoint (`POST .../ai/ask`, `mode: "ask" | "summarise"`) because the
+  Frontend Specification's panel inventory has one "Ask Folium" surface, not two. Both read the
+  document's maintained plain-text column, capped from the start at a fixed size regardless of how long
+  the document actually is — simple and deterministic, good enough for "a summary grounded in most of a
+  very long document." Anyone who can view a document can ask or summarise; nothing here writes to it.
+- All four context pieces (selection, neighbours, outline, whole-document text) are capped
+  independently, so one very long document can never turn one request into an unbounded one.
+- `rewrite`'s five fixed instructions (`shorter`, `longer`, `clearer`, `fix_grammar`, `tone`) and its
+  `custom` instruction's own free text (the `detail` field — what the person actually typed) are turned
+  into a system prompt by `services/ai/presets.py`, kept separate from the orchestration code so the
+  wording behind the wire contract stays reviewable and testable on its own.
+- The gate-call-log sequence (kill switch → daily limit → reserve a log row → call Claude → stream →
+  log the outcome) is shared by both endpoints via `services/ai/pipeline.py`, so a third AI feature is a
+  system prompt and a user message away, not a copy of this sequence with its own new bug.
 
 ## Version history
 

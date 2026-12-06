@@ -82,6 +82,29 @@ async def upload(path: str, data: bytes, content_type: str) -> None:
         raise StorageUnavailableError("Could not store the file")
 
 
+async def download(path: str) -> bytes:
+    """The raw bytes at `path`, fetched straight from Storage.
+
+    Only .docx export (#68) needs this: every other reader hands the browser
+    a `signed_url` and lets it fetch the bytes directly, but embedding a
+    picture in a .docx means python-docx needs the bytes themselves, in this
+    process, before the file can be written.
+    """
+    base, key = _require_configuration()
+
+    try:
+        async with httpx.AsyncClient(timeout=TIMEOUT) as client:
+            response = await client.get(f"{base}/object/{BUCKET}/{path}", headers=_headers(key))
+    except httpx.HTTPError as exc:
+        raise StorageUnavailableError("Could not reach storage") from exc
+
+    if response.status_code >= 400:
+        logger.error("Storage download failed: %s", response.status_code)
+        raise StorageUnavailableError("Could not fetch the file")
+
+    return response.content
+
+
 async def signed_url(path: str, expires_in: int = DOWNLOAD_URL_TTL_SECONDS) -> str:
     """A short-lived URL the browser can fetch the file from directly.
 

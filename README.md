@@ -495,6 +495,38 @@ That script exists rather than calling the binary directly because of two Window
 published binary has no `.exe` extension, so PowerShell offers to *open* it rather than run it, and
 the package's own wrapper exits immediately in some shells while reporting success.
 
+## AI
+
+The backend service (#70, M6.1) every AI feature calls through — no feature has its own screen yet
+(that starts with #72's AI menu), so this lands first as plumbing: settings, a kill switch, a daily
+limit, and one working endpoint to prove the rest against.
+
+Optional and off unless `ANTHROPIC_API_KEY` is set on the backend — the browser never holds a key or
+calls Claude directly, only `POST /documents/{id}/ai/rewrite`, over Server-Sent Events, exactly as the
+Frontend Specification's own streaming contract describes. `AI_ENABLED` is a second, independent
+switch, on by default: pulling a key out of a deployment's secrets to stop a cost spike is slow and
+touches something sensitive, flipping one boolean is neither — this is the one an operator reaches for
+in an emergency, not one anyone has to turn on. `GET /features` reports the combination as a single
+`ai` boolean, the same shape as `attachments` and `collaboration` above, so the frontend hides every AI
+entry point without needing to know why.
+
+**`AI_DAILY_LIMIT`** (default 20) caps requests per user per day, counted from `ai_requests` — a log
+with, deliberately, no column that could hold content: a feature name, the instruction's *category*
+(`shorter`, `fix_grammar`, …, never a custom instruction's own wording), token counts, and an outcome.
+A row is written the moment a request clears the limit check, before the call to Claude, not after —
+two requests racing under a near-exhausted limit must not both see room. Reaching the limit, and the
+kill switch being off, are both reported as an `error` event *inside* the stream (`limit_reached` with
+a `resets_at`, or `ai_disabled`) rather than a different HTTP status: the endpoint always answers 200
+and opens a stream, same as a real call, so a client has exactly one shape to parse regardless of why a
+request didn't go through. `GET /features` is how the UI avoids ever being in that position in the
+first place.
+
+**What this first cut does not do**: the passage sent to Claude is the whole document's plain text, not
+the precise range the caller selected — reading exactly that range out of the stored document is #71's
+job ("Context selector and prompt presets"), and the five instruction presets `rewrite.py` builds a
+system prompt from are a provisional stand-in for the same issue's real prompt presets. Both are
+documented in `services/ai/rewrite.py` rather than silently shipped.
+
 ## Version history
 
 Every document keeps earlier drafts, saved as you edit. Open one and click **History** to preview a
@@ -1008,6 +1040,10 @@ DEPLOY.md               deployment guide
   (see [The page](#the-page)), but the editor is one continuous flow with no page boundaries, so
   anything that depends on knowing where a page ends — including mirrored margins — is absent.
 - **A comment cannot be reattached by hand** once its passage is gone.
+- **AI rewrite is not yet scoped to what you selected.** The backend service (#70) sends the whole
+  document as context; reading exactly the selected range out of the stored document is #71's job.
+  There is also no AI screen yet — this first lands as a backend endpoint for #72's own editor UI to
+  call.
 
 ## Development
 

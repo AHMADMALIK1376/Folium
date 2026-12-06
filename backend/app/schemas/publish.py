@@ -55,3 +55,4 @@ class Features(BaseModel):
     collaboration: bool
     attachments: bool
     github_publish: bool
+    ai: bool

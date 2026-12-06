@@ -532,7 +532,7 @@ async def test_features_reports_booleans_only(client, github, alice_email):
 
     assert response.status_code == 200
     body = response.json()
-    assert set(body) == {"collaboration", "attachments", "github_publish"}
+    assert set(body) == {"collaboration", "attachments", "github_publish", "ai"}
     assert all(isinstance(v, bool) for v in body.values())
     assert body["github_publish"] is True
 
@@ -546,15 +546,27 @@ async def test_features_follow_the_settings(client, alice_email, monkeypatch):
     monkeypatch.setattr(settings, "supabase_service_role_key", "")
     monkeypatch.setattr(settings, "github_token", SecretStr(""))
     monkeypatch.setattr(settings, "github_repo", "")
+    monkeypatch.setattr(settings, "anthropic_api_key", SecretStr(""))
     off = (await client.get("/api/v1/features", headers=auth_headers(alice_email))).json()
 
     monkeypatch.setattr(settings, "y_sweet_connection_string", "ys://secret-token@host")
     monkeypatch.setattr(settings, "supabase_service_role_key", "service-role-secret")
     monkeypatch.setattr(settings, "github_token", SecretStr(TOKEN))
     monkeypatch.setattr(settings, "github_repo", REPO)
+    monkeypatch.setattr(settings, "anthropic_api_key", SecretStr("sk-ant-secret"))
     response = await client.get("/api/v1/features", headers=auth_headers(alice_email))
 
-    assert off == {"collaboration": False, "attachments": False, "github_publish": False}
-    assert response.json() == {"collaboration": True, "attachments": True, "github_publish": True}
-    for secret in ("secret-token", "service-role-secret", TOKEN):
+    assert off == {
+        "collaboration": False,
+        "attachments": False,
+        "github_publish": False,
+        "ai": False,
+    }
+    assert response.json() == {
+        "collaboration": True,
+        "attachments": True,
+        "github_publish": True,
+        "ai": True,
+    }
+    for secret in ("secret-token", "service-role-secret", TOKEN, "sk-ant-secret"):
         assert secret not in response.text

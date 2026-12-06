@@ -26,6 +26,9 @@ dependencies = [
     # (#66) to inventory the test set; the import/export services land in
     # #67/#68.
     "python-docx>=1.1",
+    # Claude API client, backend-only (#70): the browser never holds a key or
+    # calls Anthropic directly, only the Folium API's own SSE endpoints.
+    "anthropic>=0.40",
 ]
 
 [project.optional-dependencies]
